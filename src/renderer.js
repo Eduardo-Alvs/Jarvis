@@ -21,6 +21,8 @@ const P = {
   bot: '<path d="M4 5.5h16v11H10l-5 4v-4H4z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>',
   bt: '<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>',
   apps: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
+  minimize: '<circle cx="17" cy="17" r="3"/><path d="M4 8V5a1 1 0 011-1h14a1 1 0 011 1v6M4 12v7a1 1 0 001 1h7"/>',
+  restore: '<rect x="3.5" y="9" width="17" height="6" rx="3"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-4.8-4.8"/>',
   about: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -88,7 +90,32 @@ let activity = null, activityT;
 // ---------------------------------------------------------------- tamanhos e estados
 const hasMusic = () => !media.none && !!media.title;
 const inCall = () => call.inCall || extCall.inCall;
+let mini = false, miniUnread = 0;
+const BOT = '<svg class="bot" viewBox="0 0 64 64"><line x1="32" y1="9" x2="32" y2="16" stroke="#ededf0" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#a9c7ff"/><rect x="11" y="16" width="42" height="34" rx="12" fill="#ededf0"/><rect x="17" y="24" width="30" height="16" rx="8" fill="#000"/><circle cx="25.5" cy="32" r="3.2" fill="#a9c7ff"/><circle cx="38.5" cy="32" r="3.2" fill="#a9c7ff"/></svg>';
+function renderMini() {
+  const el = $('#vMini'); if (!el) return;
+  const art = hasMusic() && artUrl;
+  el.classList.toggle('art', !!art);
+  el.style.backgroundImage = art ? `url('${artUrl}')` : '';
+  const dot = inCall() ? '<span class="dot call"></span>' : miniUnread ? '<span class="dot unread"></span>' : '';
+  const eq = hasMusic() && media.status === 'Playing' ? '<span class="eq"><i></i><i></i><i></i></span>' : '';
+  el.innerHTML = (art ? '' : BOT) + eq + dot;
+  el.title = inCall() ? 'Em ligação · clique para abrir' : miniUnread ? `${miniUnread} notificação(ões) nova(s)` : 'Jarvis · clique para abrir, arraste para mover';
+}
+function renderMiniBtn() {
+  $('#miniBtn').innerHTML = icon(mini ? 'restore' : 'minimize');
+  $('#miniBtn').title = mini ? 'Voltar para a barra' : 'Minimizar para bolinha';
+}
+async function setMini(on) {
+  mini = !!on; miniUnread = 0;
+  await jarvis.setMini(mini);
+  renderMini(); renderMiniBtn();
+  pinned = false;
+  winW = winH = 0; // reposiciona na hora (barra no topo ou bolinha no canto)
+  setState(baseState());
+}
 function sizeFor(s) {
+  if (s === 'mini') return [46, 46];
   if (s === 'expanded') return currentTab === 'chat' ? [1020, 680] : [840, 540];
   if (s === 'activity') return activity?.reply ? [450, 128] : [440, 76];
   if (s === 'music') return [390, 152];
@@ -100,16 +127,20 @@ async function setState(s) {
   state = s;
   clearTimeout(shrinkT);
   const gw = Math.max(w, winW), gh = Math.max(h, winH);
-  if (gw !== winW || gh !== winH) { winW = gw; winH = gh; await jarvis.resize(gw, gh); }
+  const mode = s === 'mini' ? 'mini' : '';
+  if (s === 'mini' || winMode === 'mini') { winW = w; winH = h; clearTimeout(shrinkT); winMode = mode; await jarvis.resize(w, h, mode); }
+  else if (gw !== winW || gh !== winH) { winW = gw; winH = gh; await jarvis.resize(gw, gh); }
   island.dataset.state = s;
   island.style.width = w + 'px';
   island.style.height = h + 'px';
-  island.style.borderRadius = s === 'compact' ? '19px' : '';
-  if (w < winW || h < winH) shrinkT = setTimeout(() => { winW = w; winH = h; jarvis.resize(w, h); }, 520);
+  island.style.borderRadius = s === 'compact' ? '19px' : s === 'mini' ? '50%' : '';
+  if (s === 'mini') renderMini();
+  if (s !== 'mini' && (w < winW || h < winH)) shrinkT = setTimeout(() => { winW = w; winH = h; jarvis.resize(w, h); }, 520);
   placeChat();
 }
-const baseState = () => (activity ? 'activity' : inCall() ? 'call' : 'compact');
-function expand(tab) { if (tab) showTab(tab); if (state !== 'expanded') setState('expanded'); }
+const baseState = () => (mini ? 'mini' : activity ? 'activity' : inCall() ? 'call' : 'compact');
+let winMode = '';
+function expand(tab) { if (tab) showTab(tab); if (state !== 'expanded') { if (state === 'mini') miniUnread = 0; setState('expanded'); } }
 function collapse() {
   pinned = false;
   if (state === 'expanded' || state === 'music') setState(baseState());
@@ -124,7 +155,7 @@ function showMusicBalloon(peekMs) {
 island.addEventListener('mouseenter', () => {
   hovering = true;
   clearTimeout(leaveT); clearTimeout(musicPeekT);
-  if (!cfg?.ui.hoverExpand || ['expanded', 'music', 'call', 'activity'].includes(state)) return;
+  if (!cfg?.ui.hoverExpand || ['expanded', 'music', 'call', 'activity', 'mini'].includes(state)) return;
   hoverT = setTimeout(() => { if (!press) (hasMusic() ? showMusicBalloon() : expand()); }, 320);
 });
 island.addEventListener('mouseleave', () => {
@@ -139,11 +170,11 @@ let press = null, dragging = false;
 island.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || state === 'expanded' || e.target.closest('button, input, form, a')) return;
   clearTimeout(hoverT);
-  press = { x: e.screenX, id: e.pointerId };
+  press = { x: e.screenX, y: e.screenY, id: e.pointerId };
   island.setPointerCapture(e.pointerId);
 });
 island.addEventListener('pointermove', (e) => {
-  if (!press || dragging || Math.abs(e.screenX - press.x) < 6) return;
+  if (!press || dragging || Math.max(Math.abs(e.screenX - press.x), state === 'mini' ? Math.abs(e.screenY - press.y) : 0) < 6) return;
   dragging = true;
   island.classList.add('moving');
   jarvis.drag('start');
@@ -156,7 +187,7 @@ island.addEventListener('pointerup', (e) => {
   if (wasDrag) { jarvis.drag('end'); return; }
   islandClick(e);
 });
-island.addEventListener('dblclick', (e) => { if (state !== 'expanded' && !e.target.closest('button, input')) jarvis.drag('center'); });
+island.addEventListener('dblclick', (e) => { if (state !== 'expanded' && state !== 'mini' && !e.target.closest('button, input')) jarvis.drag('center'); });
 island.addEventListener('mousedown', (e) => {
   if (state === 'expanded' || e.target.closest('button, input, form')) pinned = true;
 });
@@ -165,9 +196,12 @@ function islandClick(e) {
   pinned = true;
   if (state === 'music') return expand('music');
   if (state === 'call') return expand();
+  if (state === 'mini') return expand(miniUnread && !inCall() ? 'notif' : undefined);
   if (state === 'activity' && activity?.onClick) { const fn = activity.onClick; endActivity(); return fn(); }
   expand();
 }
+$('#miniBtn').addEventListener('click', () => setMini(!mini));
+jarvis.onMini((on) => setMini(on));
 jarvis.onBlur(() => { if (!listening && !(activity && activity.reply && $('.a-reply input')?.value)) collapse(); });
 jarvis.onToggle((mode) => {
   if (state === 'expanded' && mode === 'toggle') return collapse();
@@ -176,6 +210,12 @@ jarvis.onToggle((mode) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { collapse(); if (state === 'activity') endActivity(); } });
 
 function showActivity(a, ms = 4500) {
+  if (mini && state !== 'expanded') {
+    // na bolinha não abre balão: só marca e dá um pulinho
+    if (!a.glyph || a.glyph !== 'check') miniUnread++;
+    renderMini(); island.classList.remove('bump'); void island.offsetWidth; island.classList.add('bump');
+    return;
+  }
   activity = a;
   renderActivity();
   clearTimeout(activityT);
@@ -319,6 +359,7 @@ jarvis.onMedia((m) => {
     media = m; mediaAt = Date.now();
     if (m.trackChanged && m.status === 'Playing' && state === 'compact' && !activity) showMusicBalloon(4500);
   }
+  if (state === 'mini') renderMini();
   if (had !== hasMusic()) { if (state === 'compact') setState('compact'); if (state === 'music' && !hasMusic()) setState(baseState()); }
   renderMusic();
 });
@@ -773,6 +814,7 @@ function onCallChange() {
   renderCall();
   if (!inCall()) jarvis.sendCallState({ inCall: false });
   if (state === 'compact' || state === 'call' || state === 'activity') setState(baseState());
+  if (state === 'mini') renderMini();
 }
 function renderCall() {
   const c = activeCall();
@@ -1373,6 +1415,7 @@ function applyConfig() {
   applyConfig();
   selectChat('whatsapp');
   renderApps(); renderNotifs(); renderMusic(); renderBot(); initMusicSearch();
+  mini = !!cfg.ui?.mini; renderMiniBtn(); if (mini) { winW = winH = 0; setState('mini'); }
   showTab('home');
   tick();
   loadWeather();

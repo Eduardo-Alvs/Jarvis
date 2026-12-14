@@ -51,7 +51,7 @@ const DEFAULTS = {
   voice: { stt: 'groq', speak: true, wakeWord: false, lang: 'pt' },
   weather: { city: '' },
   ntfy: { server: 'https://ntfy.sh', topic: '', dnd: false },
-  ui: { hoverExpand: true, pos: 0.5 },
+  ui: { hoverExpand: true, pos: 0.5, mini: false, miniPos: { x: 0.985, y: 0.06 } },
   chats: { background: true },
   notif: { windows: true },
   phone: { token: '', lastDevice: '', fw: false },
@@ -144,14 +144,50 @@ function islandX(W, pos = cfg.ui.pos ?? 0.5) {
   const x = wa.x + Math.round(wa.width * pos - W / 2);
   return Math.min(Math.max(x, wa.x), wa.x + wa.width - W);
 }
-function resizeIsland(w, h) {
+let miniSized = false;
+/** Bolinha: posição livre (centro guardado em fração da área útil), sempre dentro da tela. */
+function miniBounds(W, H) {
+  const wa = screen.getPrimaryDisplay().workArea, p = cfg.ui.miniPos || { x: 0.985, y: 0.06 };
+  const cx = wa.x + wa.width * p.x, cy = wa.y + wa.height * p.y;
+  return {
+    x: Math.round(Math.min(Math.max(cx - W / 2, wa.x), wa.x + wa.width - W)),
+    y: Math.round(Math.min(Math.max(cy - (TOP + (H - TOP - PAD) / 2), wa.y), wa.y + wa.height - H)),
+    width: W, height: H,
+  };
+}
+function resizeIsland(w, h, mode) {
   const wa = screen.getPrimaryDisplay().workArea;
   const W = Math.round(w + PAD * 2), H = Math.round(h + TOP + PAD);
   islandSize = [W, H];
-  island.setBounds({ x: islandX(W), y: wa.y, width: W, height: H });
+  miniSized = mode === 'mini';
+  island.setBounds(miniSized ? miniBounds(W, H) : { x: islandX(W), y: wa.y, width: W, height: H });
 }
 ipcMain.on('island:drag', (_e, phase) => {
   const wa = screen.getPrimaryDisplay().workArea;
+  if (miniSized) {
+    // bolinha: arrasta livre e gruda na borda lateral mais próxima
+    if (phase === 'start') {
+      const c = screen.getCursorScreenPoint(), b = island.getBounds(), gx = c.x - b.x, gy = c.y - b.y;
+      clearInterval(dragT);
+      dragT = setInterval(() => {
+        const p = screen.getCursorScreenPoint(), [W, H] = islandSize;
+        island.setBounds({
+          x: Math.min(Math.max(p.x - gx, wa.x), wa.x + wa.width - W),
+          y: Math.min(Math.max(p.y - gy, wa.y), wa.y + wa.height - H), width: W, height: H,
+        });
+      }, 16);
+    } else if (phase === 'end') {
+      clearInterval(dragT); dragT = null;
+      const b = island.getBounds();
+      const cx = (b.x + b.width / 2 - wa.x) / wa.width;
+      const cy = (b.y + TOP + (b.height - TOP - PAD) / 2 - wa.y) / wa.height;
+      cfg.ui.miniPos = { x: cx < 0.5 ? 0.015 : 0.985, y: Math.round(Math.min(Math.max(cy, 0.03), 0.97) * 1000) / 1000 };
+      saveConfigFile();
+      const [W, H] = islandSize;
+      island.setBounds(miniBounds(W, H));
+    }
+    return;
+  }
   if (phase === 'start') {
     const grab = screen.getCursorScreenPoint().x - island.getBounds().x;
     clearInterval(dragT);
@@ -201,15 +237,20 @@ function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png'));
   tray = new Tray(img.isEmpty() ? trayIcon() : img.resize({ width: 16, height: 16, quality: 'best' }));
   tray.setToolTip('Jarvis');
+  buildTrayMenu();
+  tray.on('click', () => toggleExpand('open'));
+}
+function buildTrayMenu() {
+  if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir Jarvis  (Ctrl+Alt+J)', click: () => toggleExpand('open') },
+    { label: cfg.ui.mini ? 'Voltar para a barra' : 'Minimizar para bolinha', click: () => island.webContents.send('island:mini', !cfg.ui.mini) },
     { label: 'Ouvir comando  (Ctrl+Alt+Espaço)', click: () => island.webContents.send('voice:ptt') },
     { label: 'WhatsApp', click: () => openChat('whatsapp') },
     { type: 'separator' },
     { label: 'Recarregar', click: () => island.reload() },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on('click', () => toggleExpand('open'));
 }
 
 // ---------------------------------------------------------------- media (Windows SMTC)
@@ -919,7 +960,8 @@ ipcMain.handle('config:save', (_e, patch) => {
   setAutostart(!!cfg.autostart);
   return publicConfig();
 });
-ipcMain.handle('island:resize', (_e, w, h) => resizeIsland(w, h));
+ipcMain.handle('island:resize', (_e, w, h, mode) => resizeIsland(w, h, mode));
+ipcMain.handle('island:mini', (_e, on) => { cfg.ui.mini = !!on; saveConfigFile(); buildTrayMenu(); return cfg.ui.mini; });
 ipcMain.on('open:external', (_e, url) => {
   if (!/^(https?|spotify|mailto|ms-settings|ms-settings-connectabledevices):/i.test(url)) return;
   if (!IS_WIN && /^ms-settings/i.test(url)) {

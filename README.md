@@ -57,10 +57,12 @@ No Windows, "Iniciar com o Windows" (em Ajustes) cria uma tarefa agendada como a
 | `Esc` | recolhe |
 | segurar e arrastar | move a ilha para os lados |
 | dois cliques | volta a ilha para o centro |
+| botão ⎯ no painel (ou menu da bandeja) | minimiza para uma bolinha no canto; arraste a bolinha para onde quiser, ela gruda na borda |
 
 ## O que tem
 
-- **Música:** lê o que está tocando no Windows (Spotify, YouTube no navegador etc.) com capa, progresso e botões de tocar, pausar, próxima e anterior. Também busca no Spotify e no YouTube Music.
+- **Música:** lê o que está tocando no Windows (Spotify, YouTube no navegador etc.) com capa, progresso e botões de tocar, pausar, próxima e anterior. **Busca enquanto você digita:** escreva o nome de uma música ou artista e escolha na lista (com capa, álbum e duração). O padrão é o YouTube Music, que não precisa de conta. O Spotify também funciona depois de conectar sua conta uma vez (o passo a passo aparece no próprio Jarvis); com Premium a música começa a tocar sozinha, na conta gratuita ela abre no app.
+- **Modo bolinha:** o padrão é a barra no topo, mas quem preferir pode minimizar o Jarvis para uma bolinha discreta no canto da tela. Ela mostra a capa da música que está tocando, um ponto verde durante ligações e um ponto azul quando chega notificação. Clique para abrir o painel; o mesmo botão volta para a barra.
 - **Chats dentro da ilha:** WhatsApp Web e Teams abrem na aba Chats, sem janela separada. O QR de login do WhatsApp aparece ali mesmo. As mensagens novas chegam como balão na ilha, com um campo para **responder sem abrir nada**. Se a resposta rápida não achar a conversa, o Jarvis abre a conversa na aba Chats.
 - **Ligações do Teams:** durante uma reunião, a ilha vira o balão da chamada: tempo, microfone, câmera, compartilhar tela e desligar. Funciona com o Teams dentro do Jarvis (arraste o link da reunião para a ilha) e, por atalhos de teclado, com o Teams aberto no navegador ou no app.
 - **Celular pelo QR:** na aba Notificações, leia o QR com a câmera do celular (mesmo Wi-Fi). A página que abre é um controle remoto: música, volume, chamada, comandos, envio de textos, links e arquivos para o PC, bloquear o PC, e o passo a passo para as notificações do celular chegarem na ilha (Vincular ao Celular do Windows ou ntfy).
@@ -87,6 +89,8 @@ A IA e a voz precisam de **uma chave Groq** (grátis em https://console.groq.com
 - **Linux:** a aba "Sobre este PC" mostra menos detalhes que no Windows (sem pentes de memória e antivírus). As chaves de API ficam criptografadas pelo chaveiro do sistema (GNOME Keyring/KWallet); sem chaveiro, ficam só no arquivo de configuração do usuário.
 - **Resposta rápida e controle de chamada:** dependem da página do WhatsApp Web e do Teams. Se a Microsoft ou a Meta mudarem a página, pode parar de funcionar até ajustar.
 - **Celular pelo QR:** o Windows pode perguntar se libera o Jarvis no firewall na primeira vez; responda "Permitir".
+- **Spotify:** a busca exige que cada pessoa crie um app grátis no painel de desenvolvedor do Spotify (é o Client ID pedido no Jarvis). Controlar a reprodução direto só funciona com Premium.
+- **YouTube Music:** a música abre no navegador padrão.
 - **Modo "sempre ouvindo":** cada frase detectada é enviada para transcrição, o que gasta a cota grátis da Groq mais rápido.
 
 ## Licença

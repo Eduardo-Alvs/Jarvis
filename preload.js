@@ -3,7 +3,9 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const on = (ch) => (cb) => ipcRenderer.on(ch, (_e, data) => cb(data));
 
 contextBridge.exposeInMainWorld('jarvis', {
-  resize: (w, h) => ipcRenderer.invoke('island:resize', w, h),
+  resize: (w, h, mode) => ipcRenderer.invoke('island:resize', w, h, mode),
+  setMini: (on) => ipcRenderer.invoke('island:mini', on),
+  onMini: (cb) => ipcRenderer.on('island:mini', (_e, on) => cb(on)),
   onBlur: on('island:blur'),
   drag: (phase) => ipcRenderer.send('island:drag', phase),
   onToggle: on('island:toggle'),
