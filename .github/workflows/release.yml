@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            target: --win nsis portable --x64 --ia32 --arm64
+            target: --win nsis portable --x64 --arm64
           - os: ubuntu-latest
             target: --linux AppImage deb --x64 --arm64
     runs-on: ${{ matrix.os }}
@@ -28,10 +28,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - name: Dependências do Linux para empacotar
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm libarchive-tools
 
       - run: npm ci
 

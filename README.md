@@ -10,14 +10,15 @@ O Jarvis fica sempre por cima de todos os apps. Recolhido, mostra a hora, o clim
 
 Baixe a versão mais recente em **[Releases](https://github.com/Eduardo-Alvs/Jarvis/releases/latest)**.
 
-### Windows 10 e 11
+### Windows 10 e 11 (64 bits ou ARM)
 
 | Seu Windows | Arquivo |
 |---|---|
 | 64 bits (a maioria) | `Jarvis-Setup-x.y.z-x64.exe` |
-| 32 bits | `Jarvis-Setup-x.y.z-ia32.exe` |
 | ARM (Surface Pro X, Snapdragon) | `Jarvis-Setup-x.y.z-arm64.exe` |
 | Sem instalar | `Jarvis-x.y.z-portatil.exe` |
+
+O Windows de 32 bits não é suportado: o Electron, base do Jarvis, deixou de ter versão 32 bits.
 
 O instalador cria atalhos na área de trabalho e no menu Iniciar. O Jarvis abre como administrador (o Windows pergunta uma vez por abertura), porque precisa disso para TPM, Secure Boot e BitLocker na aba "Sobre este PC". Se aparecer "O Windows protegeu o computador", clique em **Mais informações → Executar assim mesmo** (o app não tem assinatura paga da Microsoft).
 
