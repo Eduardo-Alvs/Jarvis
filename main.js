@@ -125,7 +125,10 @@ function createIsland() {
     if (island.isDestroyed() || !island.isVisible()) return;
     island.setAlwaysOnTop(true, 'screen-saver');
     island.moveTop();
+    keepPlaced();
   }, 2500);
+  screen.on('display-metrics-changed', () => keepPlaced(true));
+  screen.on('display-removed', () => keepPlaced(true));
   island.loadFile(path.join(__dirname, 'src', 'index.html'));
   island.once('ready-to-show', () => { resizeIsland(220, 38); island.showInactive(); });
   island.on('blur', () => island.webContents.send('island:blur'));
@@ -169,6 +172,13 @@ function resizeIsland(w, h, mode) {
   islandSize = [W, H];
   miniSized = mode === 'mini';
   island.setBounds(miniSized ? miniBounds(W, H) : { x: islandX(W), y: wa.y, width: W, height: H });
+}
+/** Se o Windows empurrar a ilha (ex.: ao voltar do navegador), devolve para o lugar. */
+function keepPlaced(force) {
+  if (!island || island.isDestroyed() || dragT || !islandSize[0]) return;
+  const [W, H] = islandSize, b = island.getBounds(), wa = screen.getPrimaryDisplay().workArea;
+  const want = miniSized ? miniBounds(W, H) : { x: islandX(W), y: wa.y, width: W, height: H };
+  if (force || Math.abs(b.x - want.x) > 1 || Math.abs(b.y - want.y) > 1 || b.width !== W || b.height !== H) island.setBounds(want);
 }
 ipcMain.on('island:drag', (_e, phase) => {
   const wa = screen.getPrimaryDisplay().workArea;

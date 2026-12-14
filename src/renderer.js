@@ -118,7 +118,7 @@ async function setMini(on) {
 function sizeFor(s) {
   if (s === 'mini') return [46, 46];
   if (s === 'expanded') return currentTab === 'chat' ? [1020, 680] : [840, 540];
-  if (s === 'activity') return activity?.reply ? [450, 140] : [440, 76];
+  if (s === 'activity') return [activity?.reply ? 450 : 440, activity?.h || (activity?.reply ? 140 : 76)];
   if (s === 'music') return [390, 152];
   if (s === 'call') return [470, 52];
   return [hasMusic() ? 360 : 270, 38];
@@ -243,6 +243,11 @@ function renderActivity() {
       <div class="a-text">${a.app ? `<div class="a-app">${esc(a.app)}</div>` : ''}<div class="a-title">${esc(a.title)}</div>${a.body ? `<div class="a-body">${esc(a.body)}</div>` : ''}</div>
       ${a.wave ? '<div class="wave" id="wave">' + '<i></i>'.repeat(9) + '</div>' : ''}</div>
     ${a.reply ? `<form class="a-reply"><input placeholder="Responder ${esc(a.chat || '')}" autocomplete="off"><button type="submit" title="Enviar">${icon('send')}</button></form>` : ''}`;
+  // altura sob medida: nada de texto cortado em cima ou embaixo
+  const el = $('#activity'), W = a.reply ? 450 : 440;
+  el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.width = W + 'px';
+  a.h = Math.min(220, Math.max(64, Math.ceil(el.scrollHeight)));
+  el.style.right = el.style.bottom = el.style.width = '';
   const f = $('#activity .a-reply');
   if (f) {
     const inp = $('input', f);
@@ -689,24 +694,45 @@ jarvis.onChatOpen(({ service, url }) => {
 // Automação mínima das páginas oficiais: abrir a conversa e enviar a resposta
 const WA_OPEN = `async (name) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const find = () => [...document.querySelectorAll('#pane-side span[title]')].find((s) => s.getAttribute('title') === name);
-  if (!document.querySelector('#pane-side')) return 'nologin';
+  const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const want = norm(name);
+  const pane = () => document.querySelector('#pane-side');
+  if (!pane()) return 'nologin';
+  const header = () => norm((document.querySelector('#main header span[title], #main header span[dir="auto"]') || {}).textContent);
+  const opened = () => !!document.querySelector('#main footer div[contenteditable="true"], #main footer [role="textbox"]');
+  if (opened() && header() === want) return 'ok';
+  // nomes na lista: exato > começa com > contém
+  const find = () => {
+    const els = [...pane().querySelectorAll('span[title], span[dir="auto"]')];
+    const txt = (e) => norm(e.getAttribute('title') || e.textContent);
+    return els.find((e) => txt(e) === want) || els.find((e) => txt(e).startsWith(want + ' ')) || els.find((e) => want.length > 3 && txt(e).includes(want));
+  };
+  const open = async (el) => {
+    const row = el.closest('[role="listitem"], [role="row"], [role="gridcell"], [tabindex="-1"], [tabindex="0"]') || el;
+    for (const t of ['mousedown', 'mouseup', 'click']) row.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
+    for (let i = 0; i < 15; i++) { await sleep(150); if (opened()) return true; }
+    return false;
+  };
   let el = find();
-  if (!el) {
-    const box = document.querySelector('#side div[contenteditable="true"], div[contenteditable="true"][data-tab="3"], #side input[type="text"], #side input[role="textbox"]');
-    if (!box) return 'nologin';
-    box.focus();
-    if (box.tagName === 'INPUT') {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, name);
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-    } else { document.execCommand('selectAll'); document.execCommand('insertText', false, name); }
-    for (let i = 0; i < 12 && !el; i++) { await sleep(250); el = find(); }
-  }
-  if (!el) return 'notfound';
-  const row = el.closest('[role="listitem"], [role="row"], [tabindex]') || el;
-  for (const t of ['mousedown', 'mouseup', 'click']) row.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
-  for (let i = 0; i < 12; i++) { await sleep(150); if (document.querySelector('#main footer div[contenteditable="true"]')) return 'ok'; }
-  return 'noinput';
+  if (el && await open(el)) return 'ok';
+  // procura pela caixa de pesquisa
+  const boxes = [...document.querySelectorAll('#side [contenteditable="true"], [contenteditable="true"][data-tab="3"], #side input, input[role="textbox"], input[type="search"], [aria-label*="esquis" i][contenteditable="true"], input[aria-label*="esquis" i], input[aria-label*="earch" i], [aria-label*="earch" i][contenteditable="true"]')]
+    .filter((b) => !b.closest('#main'));
+  const box = boxes[0];
+  if (!box) return 'nosearch';
+  box.focus();
+  if (box.tagName === 'INPUT') {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, name);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  } else { document.execCommand('selectAll'); document.execCommand('insertText', false, name); }
+  el = null;
+  for (let i = 0; i < 16 && !el; i++) { await sleep(250); el = find(); }
+  if (el && await open(el)) return 'ok';
+  // último recurso: Enter abre o primeiro resultado da pesquisa
+  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+  for (let i = 0; i < 12; i++) { await sleep(200); if (opened() && (header() === want || header().startsWith(want) || header().includes(want))) return 'ok'; }
+  const sample = [...pane().querySelectorAll('span[title]')].slice(0, 4).map((e) => e.getAttribute('title')).join(' | ');
+  return el ? 'noinput' : 'notfound:' + sample;
 }`;
 const WA_SEND = `async (text) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -773,7 +799,7 @@ async function replyTo(service, chatName, text) {
   if (!wvLogged[s]) await probeLogged(s);
   if (!wvLogged[s]) return { ok: false, reason: 'nologin' };
   const opened = await openConversation(s, chatName);
-  if (opened !== 'ok') return { ok: false, reason: opened };
+  if (opened !== 'ok') { console.warn('[resposta]', s, chatName, opened); return { ok: false, reason: String(opened).split(':')[0] }; }
   const sent = await runIn(s, s === 'teams' ? TEAMS_SEND : WA_SEND, text);
   return { ok: sent === 'ok' || sent === 'enter', reason: sent };
 }
