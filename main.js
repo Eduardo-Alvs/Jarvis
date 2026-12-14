@@ -31,13 +31,14 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 // ---------------------------------------------------------------- config
 const PROVIDERS = {
+  free:       { name: 'Jarvis grátis (sem conta)', baseUrl: 'https://text.pollinations.ai/openai', model: 'openai', keyUrl: '', noKey: true },
   groq:       { name: 'Groq (grátis)',        baseUrl: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile', keyUrl: 'https://console.groq.com/keys' },
   gemini:     { name: 'Google Gemini (grátis)', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash', keyUrl: 'https://aistudio.google.com/apikey' },
-  openrouter: { name: 'OpenRouter (modelos :free)', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta-llama/llama-3.3-70b-instruct:free', keyUrl: 'https://openrouter.ai/keys' },
+  openrouter: { name: 'OpenRouter (Muse, GLM, Gemma grátis)', baseUrl: 'https://openrouter.ai/api/v1', model: 'meta/muse-ember-1.1:free', keyUrl: 'https://openrouter.ai/keys' },
   xai:        { name: 'Grok (xAI)',           baseUrl: 'https://api.x.ai/v1', model: 'grok-3-mini', keyUrl: 'https://console.x.ai' },
-  ollama:     { name: 'Ollama (local, sem chave)', baseUrl: 'http://localhost:11434/v1', model: 'llama3.2', keyUrl: 'https://ollama.com/download' },
+  ollama:     { name: 'Ollama (local, sem chave)', baseUrl: 'http://localhost:11434/v1', model: 'llama3.2', keyUrl: 'https://ollama.com/download', noKey: true },
   openai:     { name: 'OpenAI',               baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys' },
-  custom:     { name: 'Outro (compatível OpenAI)', baseUrl: '', model: '', keyUrl: '' },
+  custom:     { name: 'Outro (compatível OpenAI)', baseUrl: '', model: '', keyUrl: '', noKey: true },
 };
 const STT = {
   groq:   { baseUrl: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' },
@@ -46,7 +47,7 @@ const STT = {
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const DEFAULTS = {
-  ai: { provider: 'groq', baseUrl: PROVIDERS.groq.baseUrl, model: PROVIDERS.groq.model },
+  ai: { provider: 'free', baseUrl: PROVIDERS.free.baseUrl, model: PROVIDERS.free.model },
   keys: {},                       // provider -> chave criptografada (DPAPI)
   voice: { stt: 'groq', speak: true, wakeWord: false, lang: 'pt' },
   weather: { city: '' },
@@ -73,7 +74,14 @@ function loadConfig() {
   try { cfg = merge(DEFAULTS, JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'))); }
   catch { cfg = merge(DEFAULTS, {}); }
   if (!cfg.ntfy.topic) { cfg.ntfy.topic = 'jarvis-' + crypto.randomBytes(6).toString('hex'); saveConfigFile(); }
+  // sem chave no provedor escolhido: começa no bot grátis, que funciona na hora
+  if (!PROVIDERS[cfg.ai.provider]?.noKey && !cfg.keys[cfg.ai.provider]) { useProvider('free'); saveConfigFile(); }
+  if (cfg.ai.provider === 'openrouter' && /llama-3\.3-70b-instruct:free/.test(cfg.ai.model)) { cfg.ai.model = PROVIDERS.openrouter.model; saveConfigFile(); }
   if (!/^[a-f0-9]{32}$/.test(cfg.phone.token)) { cfg.phone.token = crypto.randomBytes(16).toString('hex'); saveConfigFile(); }
+}
+function useProvider(p) {
+  const d = PROVIDERS[p]; if (!d) return;
+  cfg.ai = { ...cfg.ai, provider: p, baseUrl: d.baseUrl || cfg.ai.baseUrl, model: d.model || cfg.ai.model };
 }
 function saveConfigFile() {
   fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
@@ -389,8 +397,8 @@ async function aiChat(messages, { json = false } = {}) {
   const c = cfg.ai;
   const key = getKey(c.provider);
   if (!c.baseUrl || !c.model) throw new Error('Configure o bot em Ajustes.');
-  if (!key && c.provider !== 'ollama' && c.provider !== 'custom') {
-    throw new Error(`Falta a chave de API de ${PROVIDERS[c.provider]?.name || c.provider}. Adicione em Ajustes.`);
+  if (!key && !PROVIDERS[c.provider]?.noKey) {
+    throw new Error(`NEEDS_LOGIN:Conecte ${PROVIDERS[c.provider]?.name || c.provider} para conversar.`);
   }
   const body = { model: c.model, messages, temperature: json ? 0.1 : 0.6 };
   if (json) body.response_format = { type: 'json_object' };
@@ -400,15 +408,59 @@ async function aiChat(messages, { json = false } = {}) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(60000),
   });
-  if (!res.ok) throw new Error(`IA respondeu ${res.status}: ${(await res.text()).slice(0, 240)}`);
+  if (!res.ok) {
+    const txt = (await res.text()).slice(0, 400);
+    if (c.provider === 'free' && (res.status === 402 || res.status === 429)) {
+      const wait = (txt.match(/after (\d+)s/) || [])[1];
+      throw new Error(`NEEDS_LOGIN:O bot sem conta responde 1 vez a cada 45 segundos${wait ? ` (falta ${wait} s)` : ''}. Entre com uma conta grátis para conversar à vontade.`);
+    }
+    if (res.status === 401 || res.status === 403) throw new Error(`NEEDS_LOGIN:A chave de ${PROVIDERS[c.provider]?.name || c.provider} foi recusada. Entre de novo.`);
+    throw new Error(`IA respondeu ${res.status}: ${txt.slice(0, 240)}`);
+  }
   const j = await res.json();
   return j.choices?.[0]?.message?.content?.trim() || '';
 }
+// ---- "Entrar" num bot
+const aiLogin = require('./ai-login');
+const MODEL_PREF = {
+  groq: [/llama-3\.3-70b/, /llama-4/, /llama/, /./],
+  gemini: [/gemini-[\d.]+-flash$/, /flash/, /gemini/],
+  openrouter: [/^meta\/muse.*:free$/, /:free$/],
+  xai: [/grok-\d+-mini/, /grok/],
+  openai: [/gpt-4o-mini/, /mini/, /gpt/],
+};
+/** Confere a chave e, se o modelo padrão sumiu do provedor, escolhe outro parecido. */
+async function checkKeyAndModel(p, key) {
+  const d = PROVIDERS[p];
+  const r = await fetch(d.baseUrl + '/models', { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(12000) });
+  if (r.status === 401 || r.status === 403) throw new Error('Essa chave foi recusada pelo ' + d.name + '.');
+  if (!r.ok) return d.model;
+  const ids = ((await r.json()).data || []).map((m) => String(m.id).replace(/^models\//, ''));
+  if (!ids.length || ids.includes(d.model)) return d.model;
+  for (const rx of MODEL_PREF[p] || []) { const hit = ids.find((id) => rx.test(id)); if (hit) return hit; }
+  return d.model;
+}
+ipcMain.handle('ai:connect', (_e, p, pastedKey) => wrap(async () => {
+  const d = PROVIDERS[p];
+  if (!d) throw new Error('Bot desconhecido.');
+  if (d.noKey) { useProvider(p); saveConfigFile(); return publicConfig(); }
+  let key = (pastedKey || '').trim();
+  if (!key) key = p === 'openrouter' ? await aiLogin.openrouter() : await aiLogin.watchClipboard(p, d.keyUrl);
+  const model = await checkKeyAndModel(p, key);
+  setKey(p, key); useProvider(p); cfg.ai.model = model;
+  saveConfigFile();
+  island.show(); island.focus();
+  return publicConfig();
+}));
+ipcMain.on('ai:connect-cancel', () => aiLogin.cancel());
 ipcMain.handle('ai:chat', async (_e, messages) => wrap(() => aiChat(messages)));
 ipcMain.handle('ai:json', async (_e, messages) => wrap(() => aiChat(messages, { json: true })));
 
 async function wrap(fn) {
-  try { return { ok: true, data: await fn() }; } catch (e) { return { ok: false, error: e.message || String(e) }; }
+  try { return { ok: true, data: await fn() }; } catch (e) {
+    const msg = e.message || String(e);
+    return msg.startsWith('NEEDS_LOGIN:') ? { ok: false, error: msg.slice(12), needsLogin: true } : { ok: false, error: msg };
+  }
 }
 
 // ---------------------------------------------------------------- voz → texto
@@ -638,6 +690,8 @@ ipcMain.handle('apps:scan', async () => {
 const SERVICES = {
   whatsapp: 'https://web.whatsapp.com/', teams: 'https://teams.microsoft.com/v2/',
   spotify: 'https://open.spotify.com/', youtube: 'https://www.youtube.com/', ytmusic: 'https://music.youtube.com/',
+  openrouter: 'https://openrouter.ai/', groq: 'https://groq.com/', gemini: 'https://gemini.google.com/',
+  xai: 'https://grok.com/', ollama: 'https://ollama.com/', free: 'https://pollinations.ai/',
 };
 let serviceIcons = null;
 ipcMain.handle('icons:services', async () => {
@@ -963,7 +1017,17 @@ ipcMain.handle('config:save', (_e, patch) => {
 ipcMain.handle('island:resize', (_e, w, h, mode) => resizeIsland(w, h, mode));
 ipcMain.handle('island:mini', (_e, on) => { cfg.ui.mini = !!on; saveConfigFile(); buildTrayMenu(); return cfg.ui.mini; });
 ipcMain.on('open:external', (_e, url) => {
-  if (!/^(https?|spotify|mailto|ms-settings|ms-settings-connectabledevices):/i.test(url)) return;
+  if (!/^(https?|spotify|mailto|ms-settings|ms-settings-connectabledevices|whatsapp|msteams):/i.test(url)) return;
+  // WhatsApp/Teams do PC: se não estiver instalado, abre o de dentro do Jarvis
+  if (/^(whatsapp|msteams):/i.test(url)) {
+    const svc = /^whatsapp/i.test(url) ? 'whatsapp' : 'teams';
+    if (!app.getApplicationNameForProtocol(url.split(':')[0] + '://')) return openChat(svc);
+    if (svc === 'whatsapp' && IS_WIN) {
+      // WhatsApp fica escondido na bandeja: o protocolo traz a janela para frente
+      return shell.openExternal('whatsapp://');
+    }
+    return shell.openExternal(url);
+  }
   if (!IS_WIN && /^ms-settings/i.test(url)) {
     // painéis de Bluetooth do Linux, o primeiro que existir
     const tool = [['gnome-control-center', ['bluetooth']], ['blueman-manager', []], ['systemsettings', ['kcm_bluetooth']], ['blueberry', []]].find(([c]) => lx.has(c));

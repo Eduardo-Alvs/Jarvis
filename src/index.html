@@ -146,7 +146,11 @@
       <section class="tab" data-tab="weather"><div id="weatherFull"></div></section>
 
       <section class="tab" data-tab="bot">
-        <div class="row between"><span id="botProvider" class="muted"></span><button class="btn ghost small" id="botClear">Nova conversa</button></div>
+        <div class="row between">
+          <button type="button" class="bot-who" id="botWho" title="Trocar de bot"></button>
+          <button class="btn ghost small" id="botClear">Nova conversa</button>
+        </div>
+        <div id="botConnect" class="bot-connect" hidden></div>
         <div id="botLog" class="bot-log"></div>
         <form id="botForm" class="field-row">
           <input id="botInput" placeholder="Escreva uma mensagem">

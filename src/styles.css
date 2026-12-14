@@ -41,7 +41,7 @@ img.svc { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; fl
 #island {
   position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
   width: 220px; height: 38px; border-radius: 19px; background: #000; overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .07);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 255, 255, .07);
   transition: width .5s var(--ease), height .5s var(--ease), border-radius .5s var(--ease);
 }
 #island[data-state="expanded"], #island[data-state="music"] { border-radius: 26px; }
@@ -65,7 +65,7 @@ img.svc { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; fl
 .hbtn { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--t2); flex: none; }
 .hbtn:hover { background: var(--s2); color: var(--t1); }
 .hbtn svg.i { width: 16px; height: 16px; }
-#island.dragging { box-shadow: 0 0 0 1.5px var(--blue), 0 10px 30px rgba(0, 0, 0, .45); }
+#island.dragging { box-shadow: 0 0 0 1.5px var(--blue), 0 2px 8px rgba(0, 0, 0, .35); }
 
 .view { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .22s ease; }
 #island[data-state="compact"] .v-compact,
@@ -337,6 +337,36 @@ select option { background: #111; }
 
 /* bot */
 .tab[data-tab="bot"].on { display: flex; flex-direction: column; }
+.a-reply.sending input { opacity: .6; }
+.spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--blue); animation: spin .8s linear infinite; display: inline-block; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, .22); }
+.bot-who { display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px 0 6px; border-radius: 10px; color: var(--t1); }
+.bot-who:hover { background: var(--s2); }
+.bot-who .m { color: var(--t3); font-size: 12px; }
+.bot-who svg.i { width: 13px; height: 13px; color: var(--t3); }
+.bot-av { width: 22px; height: 22px; border-radius: 7px; background: var(--s2); display: grid; place-items: center; overflow: hidden; flex: none; font-size: 11px; font-weight: 600; color: var(--t2); }
+.bot-av img { width: 100%; height: 100%; object-fit: contain; }
+.bot-connect { flex: 1; overflow-y: auto; padding-top: 4px; }
+.bot-connect > p { color: var(--t2); margin: 0 0 12px; font-size: 13px; }
+.bot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bot-card { background: var(--s1); border-radius: 14px; padding: 13px 14px; box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 8px; }
+.bot-card.on { box-shadow: inset 0 0 0 1px var(--line2); }
+.bot-card.wide { grid-column: 1 / -1; }
+.bot-card .hd { display: flex; align-items: center; gap: 10px; }
+.bot-card .hd .bot-av { width: 30px; height: 30px; border-radius: 9px; }
+.bot-card .nm { font-weight: 600; }
+.bot-card .tag { font-size: 11px; color: var(--green); margin-left: auto; }
+.bot-card .ds { color: var(--t2); font-size: 12.5px; line-height: 1.5; flex: 1; }
+.bot-card .ft { display: flex; gap: 8px; align-items: center; }
+.bot-card ol { margin: 0; padding-left: 18px; color: var(--t2); font-size: 12.5px; line-height: 1.7; }
+.bot-card .wait { display: flex; align-items: center; gap: 8px; color: var(--t2); font-size: 12.5px; }
+.bot-card .wait::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line2); border-top-color: var(--blue); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.bot-card .err { color: var(--red); font-size: 12.5px; }
+.msg.error .btn { margin-top: 8px; }
 .bot-log { display: flex; flex-direction: column; gap: 8px; flex: 1; overflow-y: auto; }
 .msg { max-width: 80%; padding: 9px 12px; border-radius: 14px; line-height: 1.5; user-select: text; white-space: pre-wrap; }
 .msg.user { align-self: flex-end; background: var(--s3); border-bottom-right-radius: 5px; }

@@ -23,6 +23,7 @@ const P = {
   apps: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/>',
   minimize: '<circle cx="17" cy="17" r="3"/><path d="M4 8V5a1 1 0 011-1h14a1 1 0 011 1v6M4 12v7a1 1 0 001 1h7"/>',
   restore: '<rect x="3.5" y="9" width="17" height="6" rx="3"/>',
+  down: '<path d="M6 9.5l6 6 6-6"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-4.8-4.8"/>',
   about: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -117,7 +118,7 @@ async function setMini(on) {
 function sizeFor(s) {
   if (s === 'mini') return [46, 46];
   if (s === 'expanded') return currentTab === 'chat' ? [1020, 680] : [840, 540];
-  if (s === 'activity') return activity?.reply ? [450, 128] : [440, 76];
+  if (s === 'activity') return activity?.reply ? [450, 140] : [440, 76];
   if (s === 'music') return [390, 152];
   if (s === 'call') return [470, 52];
   return [hasMusic() ? 360 : 270, 38];
@@ -222,7 +223,9 @@ function showActivity(a, ms = 4500) {
   if (ms) activityT = setTimeout(() => { if (!activity?.typing) endActivity(); }, ms);
   if (state !== 'expanded') setState('activity');
 }
+let queuedActivity = null;
 function endActivity() {
+  if (queuedActivity) { const q = queuedActivity; queuedActivity = null; activity = null; return showActivity(q, q.reply ? 9000 : 5000); }
   activity = null;
   clearTimeout(activityT);
   if (state === 'activity') setState(baseState());
@@ -243,12 +246,15 @@ function renderActivity() {
   const f = $('#activity .a-reply');
   if (f) {
     const inp = $('input', f);
-    inp.addEventListener('focus', () => { a.typing = true; clearTimeout(activityT); pinned = true; });
+    const typing = () => { a.typing = true; clearTimeout(activityT); pinned = true; };
+    inp.addEventListener('focus', typing); inp.addEventListener('input', typing);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const text = inp.value.trim(); if (!text) return;
-      inp.disabled = true;
+      const text = inp.value.trim(); if (!text || a.sending) return;
+      a.sending = true; inp.readOnly = true; f.classList.add('sending');
+      $('button', f).innerHTML = '<span class="spin"></span>';
       const r = await replyTo(a.source, a.chat, text);
+      a.sending = false; a.typing = false;
       if (r.ok) showActivity({ glyph: 'check', app: a.app, title: 'Resposta enviada', body: `Para ${a.chat}` }, 1800);
       else replyFailed(a.source, a.chat, r.reason, text);
     });
@@ -286,6 +292,7 @@ document.addEventListener('click', (e) => {
 async function loadServiceIcons() {
   try { svc = await jarvis.serviceIcons(); } catch { svc = {}; }
   $$('img[data-svc]').forEach((img) => { if (svc[img.dataset.svc]) img.src = svc[img.dataset.svc]; else img.remove(); });
+  if (cfg) renderBotWho();
   if (svc.teams) $('#callLogo').src = svc.teams;
   renderNotifs();
 }
@@ -560,7 +567,8 @@ setInterval(() => loadWeather(true), 20 * 60000);
 
 // ---------------------------------------------------------------- notificações
 const SRC_NAME = { celular: 'Celular', whatsapp: 'WhatsApp', teams: 'Teams' };
-jarvis.onNotify((n) => {
+jarvis.onNotify((n) => onNotify(n));
+function onNotify(n) {
   n.app = n.app || SRC_NAME[n.source] || '';
   n.time = n.time || Date.now();
   notifs.unshift(n);
@@ -570,9 +578,12 @@ jarvis.onNotify((n) => {
   if (cfg?.ntfy.dnd) return;
   if (state === 'expanded') { if (currentTab !== 'notif') $('#nav [data-tab="notif"] .dotb').hidden = false; return; }
   const onClick = n.file ? () => jarvis.openPath(n.file)
-    : (n.source === 'whatsapp' || n.source === 'teams') ? () => openChat(n.source, n.chat) : () => expand('notif');
+    : (n.source === 'whatsapp' || n.source === 'teams') ? () => openChatApp(n.source, n.chat) : () => expand('notif');
+  // não atropela uma resposta que está sendo digitada: mostra depois
+  if (activity?.typing || activity?.sending) { queuedActivity = { ...n, reply: !!n.replyable, onClick }; return; }
   showActivity({ ...n, reply: !!n.replyable, onClick }, n.replyable ? 9000 : 5000);
-});
+}
+window.__notify = onNotify;
 const notifItem = (n, i) => `<div class="item" data-n="${i}">${iconBox(n, 'src')}
   <div class="txt"><div class="t0">${esc(n.app || '')}</div><div class="t1">${esc(n.title)}</div><div class="t2">${esc(n.body)}</div>
   ${n.replyable ? `<form class="reply-line" data-reply="${i}"><input placeholder="Responder" autocomplete="off"><button class="btn small" type="submit">Enviar</button></form>` : ''}</div>
@@ -656,7 +667,7 @@ function placeChat() {
 }
 new ResizeObserver(placeChat).observe($('#chatSlot'));
 Object.entries(wv).forEach(([k, el]) => {
-  el.addEventListener('dom-ready', () => { wvReady[k] = true; });
+  el.addEventListener('dom-ready', () => { wvReady[k] = true; setTimeout(probeLogged, 4000); });
   el.addEventListener('page-title-updated', (e) => {
     const m = e.title.match(/\((\d+)\)/);
     unread[k] = m ? +m[1] : 0;
@@ -678,8 +689,6 @@ jarvis.onChatOpen(({ service, url }) => {
 // Automação mínima das páginas oficiais: abrir a conversa e enviar a resposta
 const WA_OPEN = `async (name) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const IS_WIN = navigator.userAgent.includes('Windows');
-const SYS = IS_WIN ? 'Windows' : 'sistema';
   const find = () => [...document.querySelectorAll('#pane-side span[title]')].find((s) => s.getAttribute('title') === name);
   if (!document.querySelector('#pane-side')) return 'nologin';
   let el = find();
@@ -701,8 +710,6 @@ const SYS = IS_WIN ? 'Windows' : 'sistema';
 }`;
 const WA_SEND = `async (text) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const IS_WIN = navigator.userAgent.includes('Windows');
-const SYS = IS_WIN ? 'Windows' : 'sistema';
   const input = document.querySelector('#main footer div[contenteditable="true"]');
   if (!input) return 'noinput';
   input.focus(); document.execCommand('insertText', false, text);
@@ -714,8 +721,6 @@ const SYS = IS_WIN ? 'Windows' : 'sistema';
 }`;
 const TEAMS_OPEN = `async (name) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const IS_WIN = navigator.userAgent.includes('Windows');
-const SYS = IS_WIN ? 'Windows' : 'sistema';
   const items = () => [...document.querySelectorAll('[data-tid="chat-list-item"], [role="treeitem"], [data-tid*="chat-list"] [role="option"]')];
   if (!items().length) return 'nologin';
   const el = items().find((e) => (e.textContent || '').includes(name));
@@ -726,8 +731,6 @@ const SYS = IS_WIN ? 'Windows' : 'sistema';
 }`;
 const TEAMS_SEND = `async (text) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const IS_WIN = navigator.userAgent.includes('Windows');
-const SYS = IS_WIN ? 'Windows' : 'sistema';
   const box = document.querySelector('[data-tid="ckeditor"] [contenteditable="true"], div[contenteditable="true"][role="textbox"]');
   if (!box) return 'noinput';
   box.focus(); document.execCommand('insertText', false, text);
@@ -736,9 +739,28 @@ const SYS = IS_WIN ? 'Windows' : 'sistema';
   if (send) { send.click(); return 'ok'; }
   return 'nosend';
 }`;
-async function runIn(service, fnSrc, arg) {
+async function runIn(service, fnSrc, arg, ms = 10000) {
   if (!wvReady[service]) return 'notready';
-  try { return await wv[service].executeJavaScript(`(${fnSrc})(${JSON.stringify(arg)})`, true); } catch { return 'error'; }
+  let t;
+  const timeout = new Promise((r) => { t = setTimeout(() => r('timeout'), ms); });
+  try { return await Promise.race([wv[service].executeJavaScript(`(${fnSrc})(${JSON.stringify(arg)})`, true), timeout]); }
+  catch { return 'error'; } finally { clearTimeout(t); }
+}
+// Sabe, sem travar, se o WhatsApp/Teams de dentro do Jarvis está conectado
+const wvLogged = { whatsapp: false, teams: false };
+const LOGGED_PROBE = {
+  whatsapp: `() => !!document.querySelector('#pane-side')`,
+  teams: `() => !!document.querySelector('[data-tid="chat-list-item"], [role="treeitem"], [data-tid="app-bar"], #app-bar')`,
+};
+async function probeLogged(only) {
+  await Promise.all((only ? [only] : ['whatsapp', 'teams']).map(async (k) => { wvLogged[k] = (await runIn(k, LOGGED_PROBE[k], null, 1200)) === true; }));
+}
+setInterval(probeLogged, 15000);
+/** Abre o app de verdade (WhatsApp Desktop / Teams) quando o de dentro do Jarvis não está conectado. */
+function openChatApp(service, chatName) {
+  if (wvLogged[service === 'teams' ? 'teams' : 'whatsapp']) return openChat(service, chatName);
+  collapse();
+  jarvis.openExternal(service === 'teams' ? 'msteams:' : 'whatsapp:');
 }
 async function openConversation(service, name) {
   const s = service === 'teams' ? 'teams' : 'whatsapp';
@@ -748,6 +770,8 @@ async function openConversation(service, name) {
 async function replyTo(service, chatName, text) {
   const s = service === 'teams' ? 'teams' : 'whatsapp';
   if (!chatName) return { ok: false, reason: 'notfound' };
+  if (!wvLogged[s]) await probeLogged(s);
+  if (!wvLogged[s]) return { ok: false, reason: 'nologin' };
   const opened = await openConversation(s, chatName);
   if (opened !== 'ok') return { ok: false, reason: opened };
   const sent = await runIn(s, s === 'teams' ? TEAMS_SEND : WA_SEND, text);
@@ -759,11 +783,12 @@ function replyFailed(service, chatName, reason, text) {
   const notConnected = reason === 'nologin' || reason === 'notready';
   showActivity({
     source: service, app: name,
-    title: notConnected ? `Conecte o ${name} no Jarvis para responder por aqui` : `Não achei a conversa “${chatName}”`,
-    body: notConnected ? (service === 'teams' ? 'Clique para entrar com sua conta (só uma vez).' : 'Clique e leia o QR com o celular (só uma vez). Depois as respostas vão direto daqui.')
-      : 'Clique para abrir a conversa e enviar.',
-    onClick: () => { openChat(service, notConnected ? null : chatName); if (text) navigator.clipboard?.writeText(text).catch(() => {}); },
+    title: notConnected ? `Para responder por aqui, conecte o ${name} no Jarvis` : reason === 'timeout' ? `O ${name} demorou para responder` : `Não achei a conversa “${chatName}”`,
+    body: (notConnected ? (service === 'teams' ? 'Clique para entrar com sua conta (só uma vez).' : 'Clique e leia o QR com o celular (só uma vez).')
+      : 'Clique para abrir a conversa.') + (text ? ' Sua resposta foi copiada.' : ''),
+    onClick: () => { openChat(service, notConnected ? null : chatName); },
   }, 9000);
+  if (text) navigator.clipboard?.writeText(text).catch(() => {});
 }
 
 // ---------------------------------------------------------------- ligação (Teams)
@@ -1017,14 +1042,87 @@ function renderBot(pending) {
 }
 async function askBot(text) {
   expand('bot');
+  showBotConnect(false);
   botHistory.push({ role: 'user', content: text });
   renderBot(true);
   const r = await jarvis.ai([SYSTEM(), ...botHistory.slice(-20)]);
   if (r.ok) botHistory.push({ role: 'assistant', content: r.data });
   renderBot(false);
-  if (!r.ok) $('#botLog').insertAdjacentHTML('beforeend', `<div class="msg error">${esc(r.error)}</div>`);
+  if (!r.ok) {
+    $('#botLog').insertAdjacentHTML('beforeend', `<div class="msg error">${esc(r.error)}${r.needsLogin ? '<br><button type="button" class="btn small primary" data-bot-login>Entrar num bot grátis</button>' : ''}</div>`);
+    $('#botLog [data-bot-login]:last-of-type')?.addEventListener('click', () => showBotConnect(true));
+    $('#botLog').scrollTop = 1e9;
+  }
   return r.ok ? r.data : null;
 }
+
+// ---- escolher / entrar num bot
+const BOTS = [
+  { p: 'openrouter', name: 'Muse e outros', sub: 'OpenRouter', tag: 'Recomendado', how: 'auto', wide: true,
+    desc: 'Muse da Meta, GLM e Gemma de graça. Entre com Google, GitHub ou e-mail: o Jarvis conecta sozinho.' },
+  { p: 'groq', name: 'Groq', sub: 'Llama', how: 'copy', desc: 'Muito rápido e grátis. A mesma conta libera os comandos de voz.' },
+  { p: 'gemini', name: 'Gemini', sub: 'Google', how: 'copy', desc: 'Grátis com a sua conta Google.' },
+  { p: 'xai', name: 'Grok', sub: 'xAI', how: 'copy', desc: 'Precisa de créditos pagos na xAI.' },
+  { p: 'free', name: 'Sem conta', sub: 'Pollinations', how: 'use', desc: 'Funciona na hora, mas responde só 1 vez a cada 45 segundos.' },
+  { p: 'ollama', name: 'Ollama', sub: 'no seu PC', how: 'use', desc: 'Roda offline no seu computador. Precisa instalar o Ollama.' },
+];
+const KEY_STEPS = {
+  groq: ['Entre (ou crie a conta) na página que abriu.', 'Clique em <b>Create API Key</b> e dê um nome, ex.: Jarvis.', 'Clique em <b>Copy</b>. O Jarvis pega a chave sozinho.'],
+  gemini: ['Entre com sua conta Google na página que abriu.', 'Clique em <b>Criar chave de API</b>.', 'Copie a chave. O Jarvis pega sozinho.'],
+  xai: ['Entre na página que abriu.', 'Em <b>API Keys</b>, crie uma chave.', 'Copie a chave. O Jarvis pega sozinho.'],
+};
+let botLoginBusy = '', botLoginErr = {};
+const botAv = (p, name) => `<span class="bot-av">${svc[p] ? `<img src="${svc[p]}" alt="">` : esc((name || p)[0])}</span>`;
+function renderBotWho() {
+  const p = cfg.ai.provider, b = BOTS.find((x) => x.p === p);
+  $('#botWho').innerHTML = `${botAv(p, b?.name)}<span>${esc(b ? b.name : cfg.providers[p]?.name || p)}</span><span class="m">${esc(cfg.ai.model)}</span>${icon('down')}`;
+}
+function showBotConnect(on) {
+  $('#botConnect').hidden = !on;
+  $('#botLog').hidden = $('#botForm').hidden = !!on;
+  if (on) renderBotConnect();
+}
+function renderBotConnect() {
+  $('#botConnect').innerHTML = `<p>Escolha com qual IA conversar. Todas têm opção grátis.</p><div class="bot-grid">${BOTS.map((b) => {
+    const using = cfg.ai.provider === b.p && (b.how === 'use' || cfg.hasKey[b.p]);
+    const busy = botLoginBusy === b.p, err = botLoginErr[b.p];
+    const body = busy
+      ? (b.how === 'auto'
+        ? '<div class="wait">Termine o login na página que abriu no navegador…</div>'
+        : `<ol>${KEY_STEPS[b.p].map((s) => `<li>${s}</li>`).join('')}</ol><div class="wait">Esperando você copiar a chave…</div>
+           <div class="field-row" style="margin-top:0"><input data-paste="${b.p}" placeholder="ou cole a chave aqui" spellcheck="false"><button type="button" class="btn small" data-save="${b.p}">Salvar</button></div>`)
+      : `<div class="ds">${esc(b.desc)}</div>`;
+    const btn = busy ? `<button type="button" class="btn small ghost" data-cancel>Cancelar</button>`
+      : using ? '<span class="muted" style="font-size:12px">Em uso</span>'
+      : `<button type="button" class="btn small ${b.how === 'auto' ? 'primary' : ''}" data-bot="${b.p}">${b.how === 'use' ? 'Usar' : cfg.hasKey[b.p] ? 'Usar' : 'Entrar'}</button>`;
+    return `<div class="bot-card ${b.wide ? 'wide' : ''} ${using ? 'on' : ''}">
+      <div class="hd">${botAv(b.p, b.name)}<div><div class="nm">${esc(b.name)}</div><div class="muted" style="font-size:12px">${esc(b.sub)}</div></div>${b.tag ? `<span class="tag">${b.tag}</span>` : ''}</div>
+      ${body}${err ? `<div class="err">${esc(err)}</div>` : ''}<div class="ft">${btn}</div></div>`;
+  }).join('')}</div>`;
+  $$('#botConnect [data-bot]').forEach((el) => el.addEventListener('click', () => connectBot(el.dataset.bot)));
+  $$('#botConnect [data-save]').forEach((el) => el.addEventListener('click', () => {
+    const v = $(`#botConnect [data-paste="${el.dataset.save}"]`).value.trim(); if (v) { jarvis.aiConnectCancel(); connectBot(el.dataset.save, v); }
+  }));
+  $('#botConnect [data-cancel]')?.addEventListener('click', () => { jarvis.aiConnectCancel(); });
+}
+async function connectBot(p, key) {
+  const b = BOTS.find((x) => x.p === p);
+  // já tem chave salva: só troca
+  if (!key && b.how !== 'use' && cfg.hasKey[p]) { cfg = await jarvis.saveConfig({ ai: { provider: p, baseUrl: cfg.providers[p].baseUrl, model: cfg.providers[p].model } }); return botConnected(); }
+  botLoginBusy = b.how === 'use' ? '' : p; delete botLoginErr[p]; pinned = true;
+  renderBotConnect();
+  const r = await jarvis.aiConnect(p, key);
+  if (botLoginBusy === p) botLoginBusy = '';
+  if (!r.ok) { if (r.error !== 'cancelado') botLoginErr[p] = r.error; return renderBotConnect(); }
+  cfg = r.data; botConnected();
+}
+function botConnected() {
+  applyConfig(); renderBotWho(); showBotConnect(false);
+  const b = BOTS.find((x) => x.p === cfg.ai.provider);
+  $('#botLog').insertAdjacentHTML('beforeend', `<div class="msg assistant">Pronto, agora você está falando com <b>${esc(b?.name || cfg.ai.provider)}</b>${cfg.ai.provider === 'free' ? ' (1 resposta a cada 45 segundos)' : ''}. Pode perguntar.</div>`);
+  $('#botInput').focus();
+}
+$('#botWho').addEventListener('click', () => showBotConnect($('#botConnect').hidden));
 $('#botForm').addEventListener('submit', (e) => { e.preventDefault(); const t = $('#botInput').value.trim(); if (!t) return; $('#botInput').value = ''; askBot(t); });
 $('#botClear').addEventListener('click', () => { botHistory = []; renderBot(); });
 
@@ -1403,7 +1501,7 @@ $('#settingsForm').addEventListener('submit', async (e) => {
 $('#quitBtn').addEventListener('click', () => jarvis.quit());
 function applyConfig() {
   $('#dnd').checked = !!cfg.ntfy.dnd;
-  $('#botProvider').textContent = `${cfg.providers[cfg.ai.provider]?.name || cfg.ai.provider} · ${cfg.ai.model}`;
+  renderBotWho();
   if (cfg.voice.wakeWord) wakeLoop();
 }
 
