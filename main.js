@@ -741,7 +741,43 @@ function teamsWindowTitle() {
       { windowsHide: true, encoding: 'utf8' }, (_e, out) => resolve(cleanTeamsTitle(out || '')));
   });
 }
+// Worker que fica aberto e lê/aperta os botões reais da reunião do Teams (UI Automation)
+let callProc = null; const callQueue = [];
+function callCmd(cmd, timeoutMs = 8000) {
+  if (!callProc) {
+    callProc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psPath('call.ps1')], { windowsHide: true });
+    readline.createInterface({ input: callProc.stdout }).on('line', (line) => {
+      const job = callQueue.shift(); if (!job) return;
+      clearTimeout(job.t);
+      try { job.resolve(JSON.parse(line)); } catch { job.resolve({ ok: false }); }
+    });
+    callProc.on('exit', () => { callProc = null; while (callQueue.length) { const j = callQueue.shift(); clearTimeout(j.t); j.resolve({ ok: false }); } });
+  }
+  return new Promise((resolve) => {
+    const job = { resolve, t: setTimeout(() => { const i = callQueue.indexOf(job); if (i >= 0) callQueue.splice(i, 1); resolve({ ok: false, error: 'tempo esgotado' }); }, timeoutMs) };
+    callQueue.push(job);
+    callProc.stdin.write(cmd + '\n');
+  });
+}
+function applyCallState(s) {
+  if (s && s.found && s.inCall) {
+    if (!extCall.inCall) extCall = { inCall: true, since: Date.now() };
+    extCall = { ...extCall, muted: s.muted, video: s.video, title: cleanTeamsTitle(s.title || ''), source: 'external', real: true };
+    return true;
+  }
+  return false;
+}
 async function pollExternalCall() {
+  if (IS_WIN) {
+    try {
+      const s = await callCmd('state');
+      if (applyCallState(s)) {
+        island?.webContents.send('call:external', extCall);
+        setTimeout(pollExternalCall, 1500);
+        return;
+      }
+    } catch { /* cai na detecção pelo microfone */ }
+  }
   if (!IS_WIN) {
     try {
       const title = (await lx.micInUse()) ? cleanTeamsTitle(await lx.teamsWindowTitle()) : '';
@@ -769,9 +805,11 @@ async function pollExternalCall() {
   setTimeout(pollExternalCall, extCall.inCall ? 2500 : 4000);
 }
 ipcMain.handle('call:external', async (_e, action) => wrap(async () => {
-  const r = IS_WIN ? await runPs('call.ps1', [action], 15000) : await lx.callKey(action);
-  if (action === 'mute' && extCall.inCall) extCall.muted = extCall.muted == null ? true : !extCall.muted;
-  setTimeout(() => island?.focus(), 400);
+  if (!IS_WIN) { const r = await lx.callKey(action); if (action === 'mute' && extCall.inCall) extCall.muted = !extCall.muted; return r; }
+  const r = await callCmd(action);
+  if (!r.ok) throw new Error(r.error || 'Não achei a reunião do Teams');
+  if (applyCallState(r)) island?.webContents.send('call:external', extCall);
+  if (r.via === 'keys' || action === 'focus') setTimeout(() => island?.focus(), 400);
   return r;
 }));
 // estado da ligação (vindo da ilha) para o celular
@@ -926,6 +964,6 @@ app.whenReady().then(() => {
   globalShortcut.register('CommandOrControl+Alt+Space', () => island.webContents.send('voice:ptt'));
 });
 app.on('second-instance', () => toggleExpand('open'));
-app.on('before-quit', () => { quitting = true; mediaProc?.kill(); notifProc?.kill(); ntfyAbort?.abort(); phoneSrv?.close(); });
+app.on('before-quit', () => { quitting = true; mediaProc?.kill(); notifProc?.kill(); callProc?.kill(); ntfyAbort?.abort(); phoneSrv?.close(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {});

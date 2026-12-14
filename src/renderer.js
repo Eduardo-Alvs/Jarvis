@@ -692,10 +692,16 @@ async function callAction(a) {
     if (a === 'share') openChat('teams'); // a escolha da tela acontece na própria página
     setTimeout(async () => { try { const s = await wv.teams.executeJavaScript(TEAMS_PROBE); if (s.inCall) { call = { ...call, ...s }; renderCall(); } } catch { /* ignore */ } }, 500);
   } else if (extCall.inCall) {
-    await jarvis.callExternal(a);
-    if (a === 'mute') extCall.muted = extCall.muted == null ? true : !extCall.muted;
+    // resposta imediata na tela; o estado real do Teams chega logo depois e corrige se precisar
+    const before = { ...extCall };
+    if (a === 'mute') extCall.muted = !extCall.muted;
     if (a === 'video') extCall.video = !extCall.video;
     renderCall();
+    const r = await jarvis.callExternal(a);
+    if (!r.ok) {
+      extCall = before; renderCall();
+      showActivity({ glyph: 'warn', title: 'Não consegui falar com o Teams', body: r.error }, 4000);
+    }
   }
 }
 function openCall() {
