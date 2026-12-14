@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob: mediastream:">
+<title>Jarvis</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="island" data-state="compact">
+
+  <!-- recolhido -->
+  <div class="view v-compact">
+    <div class="c-left" id="cLeft"></div>
+    <div class="c-mid" id="cMid"></div>
+    <div class="c-right" id="cRight"></div>
+  </div>
+
+  <!-- ligação -->
+  <div class="view v-call">
+    <button class="call-app" id="callApp" title="Abrir a chamada"><img id="callLogo" alt=""></button>
+    <span class="call-live"></span>
+    <span class="call-timer" id="callTimer">00:00</span>
+    <span class="call-title" id="callTitle"></span>
+    <div class="call-btns">
+      <button data-call="video" id="callVideo" title="Câmera"></button>
+      <button data-call="mute" id="callMute" title="Microfone"></button>
+      <button data-call="share" id="callShare" title="Compartilhar tela"></button>
+      <button data-call="leave" class="hang" title="Desligar"></button>
+    </div>
+  </div>
+
+  <!-- balão de música -->
+  <div class="view v-music">
+    <div class="mb-bg" id="mbBg"></div>
+    <div class="mb-top">
+      <div class="mb-art" id="mbArt"></div>
+      <div class="mb-text">
+        <div class="mb-title"><span id="mbTitle"></span></div>
+        <div class="mb-sub"><img id="mbAppIcon" alt=""><span id="mbSub"></span></div>
+      </div>
+      <button class="mb-icon" id="mbOpen" title="Abrir painel"></button>
+    </div>
+    <div class="mb-progress"><span id="mbPos">0:00</span><div class="mb-bar"><div id="mbFill"></div></div><span id="mbRem"></span></div>
+    <div class="mb-ctrls">
+      <span></span>
+      <button data-media="prev" title="Anterior"></button>
+      <button data-media="toggle" id="mbPlay" title="Tocar ou pausar"></button>
+      <button data-media="next" title="Próxima"></button>
+      <button class="mb-icon mb-out" id="mbOut" title="Saída de áudio"></button>
+    </div>
+  </div>
+
+  <!-- atividade (notificação, voz) -->
+  <div class="view v-activity" id="activity"></div>
+
+  <!-- painel -->
+  <div class="view v-expanded">
+    <nav id="nav"></nav>
+    <main id="main">
+      <header>
+        <form id="cmdForm" class="cmdbar">
+          <span class="ico" data-icon="search"></span>
+          <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Pesquise ou dê um comando" title="Enter: pesquisar ou executar · Ctrl+Enter: perguntar ao bot">
+          <button type="button" id="micBtn" class="mic" title="Falar (Ctrl+Alt+Espaço)"><span class="ico" data-icon="mic"></span></button>
+        </form>
+        <div class="status" id="status"></div>
+      </header>
+
+      <section class="tab" data-tab="home">
+        <div class="greeting"><h1 id="greet"></h1><span id="greetDate"></span></div>
+        <div class="home-grid">
+          <div class="card" data-go="music"><div id="homeMusic"></div></div>
+          <div class="card" data-go="weather"><div id="homeWeather"></div></div>
+          <div class="card" data-go="notif"><h3>Notificações</h3><div id="homeNotif" class="list compact"></div></div>
+          <div class="card" data-go="apps"><h3>Apps</h3><div id="homeApps" class="tiles mini"></div></div>
+        </div>
+      </section>
+
+      <section class="tab" data-tab="music">
+        <div class="music-hero">
+          <div class="art big" id="mArt"></div>
+          <div class="m-info">
+            <div class="m-app" id="mApp"></div>
+            <div class="m-title" id="mTitle">Nada tocando</div>
+            <div class="m-artist" id="mArtist">Abra o Spotify ou um vídeo no YouTube</div>
+            <div class="progress"><div id="mBar"></div></div>
+            <div class="m-times"><span id="mPos">0:00</span><span id="mDur">0:00</span></div>
+            <div class="m-ctrls">
+              <button data-media="prev" title="Anterior"></button>
+              <button data-media="toggle" class="play" id="mPlay" title="Tocar ou pausar"></button>
+              <button data-media="next" title="Próxima"></button>
+            </div>
+          </div>
+        </div>
+        <form id="musicSearch" class="field-row">
+          <input id="musicQ" placeholder="Buscar uma música ou artista">
+          <button type="submit" data-where="spotify" class="btn"><img class="svc" data-svc="spotify" alt="">Spotify</button>
+          <button type="submit" data-where="youtube" class="btn"><img class="svc" data-svc="ytmusic" alt="">YouTube Music</button>
+        </form>
+      </section>
+
+      <section class="tab" data-tab="chat">
+        <div class="chat-bar">
+          <div class="seg" id="chatSeg">
+            <button data-chat-tab="whatsapp"><img class="svc" data-svc="whatsapp" alt="">WhatsApp<span class="count" id="unreadWa"></span></button>
+            <button data-chat-tab="teams"><img class="svc" data-svc="teams" alt="">Teams<span class="count" id="unreadTeams"></span></button>
+          </div>
+          <span class="hint" id="chatHint"></span>
+          <button class="btn ghost" id="chatReload" title="Recarregar"><span class="ico" data-icon="refresh"></span></button>
+        </div>
+        <div class="chat-slot" id="chatSlot"></div>
+      </section>
+
+      <section class="tab" data-tab="notif">
+        <div class="pair card flat" id="pairCard">
+          <div class="qr" id="qr"></div>
+          <div class="pair-text">
+            <h2 id="pairTitle">Conectar o celular</h2>
+            <p id="pairSub">Aponte a câmera do celular para o código. A página que abrir configura o resto: notificações, controle remoto e envio de arquivos.</p>
+            <div class="pair-meta"><span id="pairUrl"></span></div>
+            <div class="row"><button class="btn ghost small" id="pairReset">Gerar novo código</button></div>
+          </div>
+        </div>
+        <div class="row between">
+          <h3 style="margin:0">Recentes</h3>
+          <div class="row">
+            <label class="switch"><input type="checkbox" id="dnd"><span></span>Não perturbe</label>
+            <button class="btn ghost small" id="clearNotifs">Limpar</button>
+          </div>
+        </div>
+        <div id="notifList" class="list"></div>
+        <form id="phoneForm" class="field-row">
+          <input id="phoneMsg" placeholder="Mandar um aviso para o celular">
+          <button class="btn" type="submit">Enviar</button>
+        </form>
+      </section>
+
+      <section class="tab" data-tab="weather"><div id="weatherFull"></div></section>
+
+      <section class="tab" data-tab="bot">
+        <div class="row between"><span id="botProvider" class="muted"></span><button class="btn ghost small" id="botClear">Nova conversa</button></div>
+        <div id="botLog" class="bot-log"></div>
+        <form id="botForm" class="field-row">
+          <input id="botInput" placeholder="Escreva uma mensagem">
+          <button class="btn primary" type="submit">Enviar</button>
+        </form>
+      </section>
+
+      <section class="tab" data-tab="bt">
+        <div class="row between">
+          <label class="switch"><input type="checkbox" id="btRadio"><span></span>Bluetooth</label>
+          <div class="row">
+            <button class="btn ghost small" id="btRefresh">Atualizar</button>
+            <button class="btn ghost small" data-open="ms-settings-connectabledevices:devicediscovery">Painel do Windows</button>
+            <button class="btn ghost small" data-open="ms-settings:bluetooth">Parear novo</button>
+          </div>
+        </div>
+        <div id="btList" class="list"></div>
+      </section>
+
+      <section class="tab" data-tab="apps">
+        <div class="row between">
+          <p class="muted" style="margin:0">Clique para abrir · solte um arquivo em cima de um app para abrir com ele · clique direito para remover</p>
+          <div class="row">
+            <button class="btn" id="importApps"><span class="ico" data-icon="download"></span>Importar atalhos</button>
+            <button class="btn ghost" id="pickApps">Adicionar</button>
+            <button class="btn ghost" id="pickFolder">Pasta</button>
+          </div>
+        </div>
+        <div id="appTiles" class="tiles"></div>
+        <div class="sheet" id="importSheet" hidden>
+          <div class="sheet-head">
+            <input id="importFilter" placeholder="Filtrar">
+            <button class="btn ghost small" id="importAll">Selecionar a área de trabalho</button>
+            <button class="btn ghost small" id="importCancel">Cancelar</button>
+            <button class="btn primary small" id="importAdd">Adicionar</button>
+          </div>
+          <div class="sheet-body" id="importList"></div>
+        </div>
+      </section>
+
+      <section class="tab" data-tab="search"><div id="searchOut"><p class="muted">Digite na barra acima e aperte Enter.</p></div></section>
+
+      <section class="tab" data-tab="about">
+        <div class="about-hero">
+          <div class="about-title">
+            <h1 id="aboutModel">Lendo a máquina…</h1>
+            <div class="muted" id="aboutSub"></div>
+          </div>
+          <div class="row">
+            <span id="adminBadge"></span>
+            <button class="btn ghost small" id="aboutRefresh">Atualizar</button>
+            <button class="btn ghost small" id="aboutCopy">Copiar tudo</button>
+            <button class="btn small" id="aboutExport">Salvar relatório</button>
+          </div>
+        </div>
+        <div class="meters" id="meters"></div>
+        <div id="insights" class="insights"></div>
+        <div class="spec-grid" id="specs"></div>
+      </section>
+
+      <section class="tab" data-tab="settings">
+        <form id="settingsForm" class="settings">
+          <fieldset><legend>Bot de IA</legend>
+            <label>Provedor <select name="ai.provider" id="provSel"></select></label>
+            <label>Modelo <input name="ai.model"></label>
+            <label class="wide">URL da API <input name="ai.baseUrl"></label>
+          </fieldset>
+          <fieldset><legend>Chaves de API</legend>
+            <div id="keyFields" class="wide"></div>
+          </fieldset>
+          <fieldset><legend>Voz</legend>
+            <label>Transcrição <select name="voice.stt"><option value="groq">Groq Whisper (grátis)</option><option value="openai">OpenAI Whisper</option></select></label>
+            <span></span>
+            <label class="check"><input type="checkbox" name="voice.speak">Responder falando</label>
+            <label class="check"><input type="checkbox" name="voice.wakeWord">Sempre ouvindo, diga “Jarvis, …” (usa mais a cota da API)</label>
+          </fieldset>
+          <fieldset><legend>Clima e avisos</legend>
+            <label>Cidade <input name="weather.city" placeholder="Automática"></label>
+            <label>Tópico ntfy <input name="ntfy.topic"></label>
+            <label class="check"><input type="checkbox" name="notif.windows">Mostrar notificações do Windows e do celular na ilha</label>
+          </fieldset>
+          <fieldset><legend>Geral</legend>
+            <label class="check"><input type="checkbox" name="ui.hoverExpand">Abrir ao passar o mouse</label>
+            <label class="check"><input type="checkbox" name="autostart">Iniciar com o Windows</label>
+          </fieldset>
+          <div class="row between">
+            <button class="btn ghost" type="button" id="quitBtn">Fechar o Jarvis</button>
+            <span id="saveMsg" class="muted"></span>
+            <button class="btn primary" type="submit">Salvar</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- WhatsApp e Teams ficam vivos aqui (fora das abas) para não recarregar -->
+      <div id="chatHost">
+        <webview data-svc="whatsapp" src="https://web.whatsapp.com/" partition="persist:whatsapp" allowpopups></webview>
+        <webview data-svc="teams" src="https://teams.microsoft.com/v2/" partition="persist:teams" allowpopups></webview>
+      </div>
+    </main>
+  </div>
+
+  <div id="dropHint">Solte para adicionar</div>
+</div>
+<script src="voice.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

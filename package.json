@@ -1,0 +1,138 @@
+{
+  "name": "jarvis",
+  "version": "1.0.0",
+  "description": "Jarvis - ilha dinâmica para Windows e Linux: música, chats, ligações do Teams, notificações do celular, clima, bots de IA, apps e pesquisa com resumo.",
+  "main": "main.js",
+  "private": true,
+  "homepage": "https://github.com/Eduardo-Alvs/Jarvis",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64",
+    "dist:win": "electron-builder --win nsis portable",
+    "dist:linux": "electron-builder --linux AppImage deb"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "author": {
+    "name": "duddev",
+    "email": "Eduardo-Alvs@users.noreply.github.com"
+  },
+  "license": "MIT",
+  "build": {
+    "appId": "com.duddev.jarvis",
+    "productName": "Jarvis",
+    "copyright": "© 2026 duddev",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "phone.js",
+      "linux.js",
+      "webview-preload.js",
+      "*.ps1",
+      "src/**/*",
+      "build/icon.png",
+      "build/icon-512.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "*.ps1"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Eduardo-Alvs",
+        "repo": "Jarvis",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "ia32",
+            "arm64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "requestedExecutionLevel": "requireAdministrator"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Jarvis",
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Jarvis-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Jarvis-${version}-portatil.exe",
+      "requestExecutionLevel": "admin"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon-512.png",
+      "category": "Utility",
+      "executableName": "jarvis",
+      "maintainer": "duddev <Eduardo-Alvs@users.noreply.github.com>",
+      "synopsis": "Ilha dinâmica para o desktop",
+      "artifactName": "Jarvis-${version}-${arch}.${ext}"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ],
+      "recommends": [
+        "playerctl",
+        "bluez",
+        "pulseaudio-utils",
+        "network-manager",
+        "pciutils",
+        "xdotool"
+      ]
+    }
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
