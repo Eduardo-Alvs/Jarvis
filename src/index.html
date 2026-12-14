@@ -70,6 +70,18 @@
         <div class="status" id="status"></div>
         <button type="button" class="hbtn" id="miniBtn"></button>
       </header>
+      <div class="callbar" id="callBar" hidden>
+        <button type="button" class="call-app" id="cbApp" title="Abrir a chamada"><img id="cbLogo" alt=""></button>
+        <span class="call-live"></span>
+        <span class="call-timer" id="cbTimer">00:00</span>
+        <span class="call-title" id="cbTitle"></span>
+        <div class="call-btns">
+          <button type="button" data-call="video" id="cbVideo" title="Câmera"></button>
+          <button type="button" data-call="mute" id="cbMute" title="Microfone"></button>
+          <button type="button" data-call="share" id="cbShare" title="Compartilhar tela"></button>
+          <button type="button" data-call="leave" class="hang" id="cbHang" title="Desligar"></button>
+        </div>
+      </div>
 
       <section class="tab" data-tab="home">
         <div class="greeting"><h1 id="greet"></h1><span id="greetDate"></span></div>

@@ -298,7 +298,7 @@ async function loadServiceIcons() {
   try { svc = await jarvis.serviceIcons(); } catch { svc = {}; }
   $$('img[data-svc]').forEach((img) => { if (svc[img.dataset.svc]) img.src = svc[img.dataset.svc]; else img.remove(); });
   if (cfg) renderBotWho();
-  if (svc.teams) $('#callLogo').src = svc.teams;
+  if (svc.teams) $('#callLogo').src = $('#cbLogo').src = svc.teams;
   renderNotifs();
 }
 
@@ -869,13 +869,19 @@ function onCallChange() {
 }
 function renderCall() {
   const c = activeCall();
-  if (!c.inCall) return;
-  $('#callTimer').textContent = fmtClock(Date.now() - (c.since || Date.now()));
-  $('#callTitle').textContent = c.title || 'Chamada no Teams';
-  $('#callMute').innerHTML = icon(c.muted ? 'micOff' : 'mic'); $('#callMute').classList.toggle('off', c.muted === true);
-  $('#callVideo').innerHTML = icon(c.video ? 'cam' : 'camOff'); $('#callVideo').classList.toggle('on', c.video === true);
-  $('#callShare').innerHTML = icon('share');
-  $('.v-call .hang').innerHTML = icon('hang');
+  if (!c.inCall) { if (!$('#callBar').hidden) { $('#callBar').hidden = true; placeChat(); } return; }
+  // balão recolhido e barra dentro do painel aberto mostram o mesmo estado
+  for (const [timer, title, mute, video, share, hang] of [['#callTimer', '#callTitle', '#callMute', '#callVideo', '#callShare', '.v-call .hang'], ['#cbTimer', '#cbTitle', '#cbMute', '#cbVideo', '#cbShare', '#cbHang']]) {
+    $(timer).textContent = fmtClock(Date.now() - (c.since || Date.now()));
+    $(title).textContent = c.title || 'Chamada no Teams';
+    $(mute).innerHTML = icon(c.muted ? 'micOff' : 'mic'); $(mute).classList.toggle('off', c.muted === true);
+    $(mute).title = c.muted ? 'Ligar microfone' : 'Desligar microfone';
+    $(video).innerHTML = icon(c.video ? 'cam' : 'camOff'); $(video).classList.toggle('on', c.video === true);
+    $(video).title = c.video ? 'Desligar câmera' : 'Ligar câmera';
+    $(share).innerHTML = icon('share');
+    $(hang).innerHTML = icon('hang');
+  }
+  if ($('#callBar').hidden) { $('#callBar').hidden = false; placeChat(); }
   jarvis.sendCallState({ inCall: true, muted: c.muted, video: c.video, since: c.since, title: c.title });
 }
 async function callAction(a) {
@@ -900,6 +906,7 @@ function openCall() {
   if (call.inCall) openChat('teams'); else if (extCall.inCall) jarvis.callExternal('focus');
 }
 $('#callApp').addEventListener('click', openCall);
+$('#cbApp').addEventListener('click', openCall);
 jarvis.onCallRemote((a) => callAction(a));
 
 // ---------------------------------------------------------------- bluetooth
