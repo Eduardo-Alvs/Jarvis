@@ -208,9 +208,9 @@ function renderActivity() {
       e.preventDefault();
       const text = inp.value.trim(); if (!text) return;
       inp.disabled = true;
-      const ok = await replyTo(a.source, a.chat, text);
-      if (ok) showActivity({ glyph: 'check', app: a.app, title: 'Resposta enviada', body: `Para ${a.chat}` }, 1800);
-      else { endActivity(); openChat(a.source, a.chat); }
+      const r = await replyTo(a.source, a.chat, text);
+      if (r.ok) showActivity({ glyph: 'check', app: a.app, title: 'Resposta enviada', body: `Para ${a.chat}` }, 1800);
+      else replyFailed(a.source, a.chat, r.reason, text);
     });
   }
 }
@@ -465,8 +465,8 @@ $('#notifList').addEventListener('submit', async (e) => {
   const n = notifs[+f.dataset.reply]; const inp = $('input', f); const text = inp.value.trim();
   if (!n || !text) return;
   inp.disabled = true;
-  const ok = await replyTo(n.source, n.chat, text);
-  if (ok) { inp.value = ''; inp.placeholder = 'Enviado'; } else openChat(n.source, n.chat);
+  const r = await replyTo(n.source, n.chat, text);
+  if (r.ok) { inp.value = ''; inp.placeholder = 'Enviado'; } else replyFailed(n.source, n.chat, r.reason, text);
   inp.disabled = false;
 });
 $('#notifList').addEventListener('click', (e) => {
@@ -559,12 +559,17 @@ const WA_OPEN = `async (name) => {
 const IS_WIN = navigator.userAgent.includes('Windows');
 const SYS = IS_WIN ? 'Windows' : 'sistema';
   const find = () => [...document.querySelectorAll('#pane-side span[title]')].find((s) => s.getAttribute('title') === name);
+  if (!document.querySelector('#pane-side')) return 'nologin';
   let el = find();
   if (!el) {
-    const box = document.querySelector('#side div[contenteditable="true"]');
+    const box = document.querySelector('#side div[contenteditable="true"], div[contenteditable="true"][data-tab="3"], #side input[type="text"], #side input[role="textbox"]');
     if (!box) return 'nologin';
-    box.focus(); document.execCommand('selectAll'); document.execCommand('insertText', false, name);
-    for (let i = 0; i < 10 && !el; i++) { await sleep(250); el = find(); }
+    box.focus();
+    if (box.tagName === 'INPUT') {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, name);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    } else { document.execCommand('selectAll'); document.execCommand('insertText', false, name); }
+    for (let i = 0; i < 12 && !el; i++) { await sleep(250); el = find(); }
   }
   if (!el) return 'notfound';
   const row = el.closest('[role="listitem"], [role="row"], [tabindex]') || el;
@@ -590,6 +595,7 @@ const TEAMS_OPEN = `async (name) => {
 const IS_WIN = navigator.userAgent.includes('Windows');
 const SYS = IS_WIN ? 'Windows' : 'sistema';
   const items = () => [...document.querySelectorAll('[data-tid="chat-list-item"], [role="treeitem"], [data-tid*="chat-list"] [role="option"]')];
+  if (!items().length) return 'nologin';
   const el = items().find((e) => (e.textContent || '').includes(name));
   if (!el) return 'notfound';
   el.click();
@@ -619,11 +625,23 @@ async function openConversation(service, name) {
 /** Responde sem abrir nada na tela: abre a conversa por baixo e envia. */
 async function replyTo(service, chatName, text) {
   const s = service === 'teams' ? 'teams' : 'whatsapp';
-  if (!chatName) return false;
+  if (!chatName) return { ok: false, reason: 'notfound' };
   const opened = await openConversation(s, chatName);
-  if (opened !== 'ok') return false;
+  if (opened !== 'ok') return { ok: false, reason: opened };
   const sent = await runIn(s, s === 'teams' ? TEAMS_SEND : WA_SEND, text);
-  return sent === 'ok' || sent === 'enter';
+  return { ok: sent === 'ok' || sent === 'enter', reason: sent };
+}
+/** Explica por que não deu para responder, sem abrir nada sozinho. */
+function replyFailed(service, chatName, reason, text) {
+  const name = service === 'teams' ? 'Teams' : 'WhatsApp';
+  const notConnected = reason === 'nologin' || reason === 'notready';
+  showActivity({
+    source: service, app: name,
+    title: notConnected ? `Conecte o ${name} no Jarvis para responder por aqui` : `Não achei a conversa “${chatName}”`,
+    body: notConnected ? (service === 'teams' ? 'Clique para entrar com sua conta (só uma vez).' : 'Clique e leia o QR com o celular (só uma vez). Depois as respostas vão direto daqui.')
+      : 'Clique para abrir a conversa e enviar.',
+    onClick: () => { openChat(service, notConnected ? null : chatName); if (text) navigator.clipboard?.writeText(text).catch(() => {}); },
+  }, 9000);
 }
 
 // ---------------------------------------------------------------- ligação (Teams)
