@@ -732,7 +732,7 @@ ipcMain.handle('apps:scan', async () => {
 // Ícones oficiais dos serviços (WhatsApp, Teams, Spotify, YouTube), em cache
 const SERVICES = {
   whatsapp: 'https://web.whatsapp.com/', teams: 'https://teams.microsoft.com/v2/',
-  tiktok: 'https://www.tiktok.com/', instagram: 'https://www.instagram.com/',
+  tiktok: 'https://www.tiktok.com/', instagram: 'https://www.instagram.com/', x: 'https://x.com/',
   spotify: 'https://open.spotify.com/', youtube: 'https://www.youtube.com/', ytmusic: 'https://music.youtube.com/',
   openrouter: 'https://openrouter.ai/', groq: 'https://groq.com/', gemini: 'https://gemini.google.com/',
   xai: 'https://grok.com/', ollama: 'https://ollama.com/', free: 'https://pollinations.ai/',

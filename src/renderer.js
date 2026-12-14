@@ -691,6 +691,7 @@ const SOCIAL = {
   shorts: { url: 'https://www.youtube.com/shorts', name: 'Shorts', bg: false, phone: true },
   youtube: { url: 'https://www.youtube.com/', name: 'YouTube', bg: true }, // vídeo normal pode seguir tocando como áudio
   instagram: { url: 'https://www.instagram.com/reels/', name: 'Instagram', bg: false, phone: true, mobileUA: true },
+  x: { url: 'https://x.com/home', name: 'X', bg: false },
 };
 // Versão de celular dos sites: vídeo em pé e rolagem infinita
 const MOBILE_UA = `Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${(navigator.userAgent.match(/Chrome\/(\d+)/) || [, '140'])[1]}.0.0.0 Mobile Safari/537.36`;
@@ -743,8 +744,10 @@ function selectSocial(k) {
     if (SOCIAL[k].phone) el.classList.add('phone');
     if (SOCIAL[k].mobileUA) el.setAttribute('useragent', MOBILE_UA);
     el.src = SOCIAL[k].url;
+    el.addEventListener('dom-ready', () => el.insertCSS(SOCIAL[k].phone
+      ? '::-webkit-scrollbar { width: 0 !important; height: 0 !important; } html, body { scrollbar-width: none !important; }'
+      : '::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: rgba(128,128,128,.35); border-radius: 4px; } ::-webkit-scrollbar-track { background: transparent; }').catch(() => {}));
     if (SOCIAL[k].phone) el.addEventListener('dom-ready', () => {
-      el.insertCSS('::-webkit-scrollbar { width: 0 !important; height: 0 !important; } html, body { scrollbar-width: none !important; }').catch(() => {});
       el.executeJavaScript(`window.__jNext = () => ${SCROLL_JS}(1); ${AUTO_JS}(${shortAuto})`).catch(() => {});
     });
     $('#socialHost').append(el);
@@ -752,7 +755,7 @@ function selectSocial(k) {
   }
   Object.entries(swv).forEach(([n, el]) => el.classList.toggle('on', n === k));
   $('#socialHost').classList.toggle('phone-mode', !!SOCIAL[k].phone);
-  $('#socialHint').textContent = k === 'instagram' ? 'Entre com sua conta uma vez; ela fica salva.' : k === 'tiktok' ? 'Role com a roda do mouse, as setas ou os botões ao lado.' : 'Entre com sua conta Google para ver suas inscrições.';
+  $('#socialHint').textContent = k === 'instagram' || k === 'x' ? 'Entre com sua conta uma vez; ela fica salva.' : k === 'tiktok' ? 'Role com a roda do mouse, as setas ou os botões ao lado.' : 'Entre com sua conta Google para ver suas inscrições.';
   if (currentTab === 'social') setTimeout(() => swv[k]?.focus(), 50);
 }
 $$('#socialSeg button').forEach((b) => b.addEventListener('click', () => selectSocial(b.dataset.social)));
