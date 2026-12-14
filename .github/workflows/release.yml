@@ -17,14 +17,14 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            target: --win nsis portable
+            target: --win nsis portable --x64 --ia32 --arm64
           - os: ubuntu-latest
-            target: --linux AppImage deb
+            target: --linux AppImage deb --x64 --arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
