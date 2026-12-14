@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   sysInfo: (part) => ipcRenderer.invoke('sys:info', part),
   sysRefresh: () => ipcRenderer.invoke('sys:refresh'),
   sysLive: () => ipcRenderer.invoke('sys:live'),
+  sysTemps: () => ipcRenderer.invoke('sys:temps'),
   sysExport: (report) => ipcRenderer.invoke('sys:export', report),
   copy: (text) => ipcRenderer.invoke('clipboard:write', text),
   pickApps: (folder) => ipcRenderer.invoke('apps:pick', folder),

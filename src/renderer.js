@@ -1343,10 +1343,31 @@ async function loadAbout(force) {
   }
   await slow;
 }
+let temps = null, tempsTick = 0;
+const GROUP_NAME = { cpu: 'Processador', gpu: 'Placa de vídeo', disk: 'SSD', board: 'Sensor da placa' };
+/** A temperatura que importa: processador > placa de vídeo > sensor da placa. */
+function mainTemp() {
+  const s = temps?.sensors || [];
+  for (const g of ['cpu', 'gpu', 'board']) {
+    const list = s.filter((x) => x.group === g);
+    if (list.length) { const top = list.reduce((a, b) => (b.c > a.c ? b : a)); return { c: top.c, group: g, name: top.name }; }
+  }
+  return null;
+}
+async function pollTemps() {
+  const r = await jarvis.sysTemps();
+  const sig = (t) => (t?.sensors || []).map((x) => x.name).join('|') + (t ? '#' : '');
+  const before = sig(temps);
+  temps = r.ok ? r.data : { source: '', sensors: [] };
+  renderMeters();
+  if (sys && sig(temps) !== before) renderAbout(); // lista de sensores mudou: redesenha a ficha
+}
 function startLive() {
   clearInterval(liveT);
+  tempsTick = 0;
   const poll = async () => {
     if (currentTab !== 'about' || state !== 'expanded') return clearInterval(liveT);
+    if (tempsTick++ % 3 === 0) pollTemps();
     live = await jarvis.sysLive(); renderMeters();
   };
   poll(); liveT = setInterval(poll, 2000);
@@ -1356,10 +1377,10 @@ function meter({ label, value, unit = '%', pct, sub, alert }) {
   const p = Math.max(0, Math.min(100, pct ?? 0));
   return `<div class="meter ${alert ? 'alert' : ''}">
     <div class="meter-top"><span class="meter-label">${esc(label)}</span>
-      ${alert ? `<span class="status-tag">${icon('warn')}${esc(alert)}</span>` : ''}</div>
+      ${alert ? `<span class="status-tag" title="${esc(alert)}">${icon('warn')}</span>` : ''}</div>
     <div class="meter-value">${value == null ? '—' : esc(value)}<small>${value == null ? '' : esc(unit)}</small></div>
     <div class="meter-track" role="meter" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(label)}"><div style="width:${p}%"></div></div>
-    <div class="meter-sub">${esc(sub || '')}</div></div>`;
+    <div class="meter-sub">${alert ? `<b class="meter-alert">${esc(alert)}</b> · ` : ''}${esc(sub || '')}</div></div>`;
 }
 function renderMeters() {
   if (!sys && !live) return;
@@ -1373,6 +1394,13 @@ function renderMeters() {
     meter({ label: 'Processador', value: live?.cpu, pct: live?.cpu, sub: live ? `${(live.mhz / 1000).toFixed(1).replace('.', ',')} GHz · ${sys?.cpu?.threads ?? '?'} threads` : '' }),
     meter({ label: 'Memória', value: memUsed == null ? null : memUsed.toFixed(1).replace('.', ','), unit: ` / ${Math.round(memTot)} GB`, pct: memUsed / memTot * 100, sub: memUsed == null ? '' : `${Math.round(memUsed / memTot * 100)}% em uso`, alert: memUsed / memTot > 0.9 ? 'Quase cheia' : '' }),
     meter({ label: `Disco ${c?.letter || ''}`, value: cPct == null ? null : Math.round(cPct), pct: cPct, sub: c ? `${gb(c.freeGB)} livres de ${gb(Math.round(c.sizeGB))}` : '', alert: c && c.freeGB / c.sizeGB < 0.1 ? 'Pouco espaço' : '' }),
+    (() => {
+      const t = mainTemp();
+      if (!temps) return meter({ label: 'Temperatura', value: null, pct: 0, sub: 'lendo os sensores…' });
+      if (!t) return meter({ label: 'Temperatura', value: null, pct: 0, sub: IS_WIN && !sys?.isAdmin ? 'precisa de administrador' : 'sem sensor disponível' });
+      return meter({ label: 'Temperatura', value: Math.round(t.c), unit: ' °C', pct: t.c, sub: t.group === 'board' ? 'sensor da placa' : GROUP_NAME[t.group].toLowerCase(),
+        alert: t.c >= 90 ? 'Muito quente' : t.c >= 80 ? 'Quente' : '' });
+    })(),
     sys?.battery || bh ? meter({ label: 'Bateria (saúde)', value: bh?.health, pct: bh?.health, sub: bh ? `${(bh.fullmWh / 1000).toFixed(1).replace('.', ',')} de ${(bh.designmWh / 1000).toFixed(0)} Wh originais` : 'calculando…', alert: bh && bh.health < 40 ? 'Trocar' : bh && bh.health < 70 ? 'Desgastada' : '' })
       : meter({ label: 'Ligado há', value: live ? fmtUptime(live.uptime) : null, unit: '', pct: 0, sub: 'desde o último boot' }),
   ].join('');
@@ -1435,6 +1463,7 @@ function aboutSections() {
       ['Secure Boot', s.security?.secureBoot == null ? (s.isAdmin ? 'não suportado (BIOS legado)' : 'requer administrador') : s.security.secureBoot ? 'Ligado' : 'Desligado'],
       ['BitLocker', sl.bitlocker ? (sl.bitlocker.length ? sl.bitlocker.map((b) => `${b.letter} ${b.on ? 'protegido' : 'desligado'}`).join(', ') : 'nenhuma unidade') : s.isAdmin ? '…' : 'requer administrador'],
     ]],
+    ...(temps?.sensors?.length ? [['Temperaturas', temps.sensors.map((x) => [x.group === 'cpu' && x.name !== 'Processador' ? `Processador · ${x.name}` : x.name, `${String(x.c).replace('.', ',')} °C`])]] : []),
     ['Mais memória em uso agora', (s.topProcesses || []).map((p) => [p.name, `${p.memMB.toLocaleString('pt-BR')} MB`])],
     ['Jarvis', [
       ['Versão', s.app?.jarvis], ['Electron / Chrome', `${s.app?.electron} / ${s.app?.chrome}`], ['Executável', s.app?.path],
@@ -1449,6 +1478,9 @@ function insights() {
   const c = sys.volumes?.find((v) => v.letter === 'C:' || v.letter === '/');
   if (c && c.freeGB / c.sizeGB < 0.1) out.push(['warn', `O disco ${c.letter} está com ${gb(c.freeGB)} livres (${Math.round(c.freeGB / c.sizeGB * 100)}%). Abaixo de 10% o ${SYS} fica lento e as atualizações podem falhar.`]);
   if (sysSlow?.disks?.some((d) => d.health && d.health !== 'Healthy')) out.push(['warn', 'Um disco está reportando problema de saúde. Faça backup.']);
+  const t = mainTemp();
+  if (t && t.c >= 90) out.push(['warn', `${GROUP_NAME[t.group]} a ${Math.round(t.c)} °C. Está muito quente: confira se as saídas de ar estão livres e se a ventoinha está girando.`]);
+  if (IS_WIN && temps && !temps.sensors.some((x) => x.group === 'cpu')) out.push(['info', 'O Windows só mostra o sensor da placa. Para ver a temperatura do processador, de cada núcleo e do SSD, deixe o LibreHardwareMonitor (grátis) aberto: o Jarvis lê os sensores dele.']);
   if (!sys.isAdmin && IS_WIN) out.push(['info', 'Abra o Jarvis como administrador para ver TPM, Secure Boot e BitLocker.']);
   return out;
 }

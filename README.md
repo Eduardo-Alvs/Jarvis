@@ -93,7 +93,7 @@ E mais:
 - **Notificações:** WhatsApp, Teams e o Vincular ao Celular do Windows aparecem na ilha com o logo do app. No Linux, qualquer notificação do sistema (inclusive KDE Connect e GSConnect).
 - **Bluetooth:** conecte e desconecte fones e caixas de som com um clique.
 - **Bateria e hora** sempre visíveis, com aviso em 15%.
-- **Sobre este PC:** a ficha completa da máquina (processador, memória pente a pente, discos, rede, saúde da bateria, BIOS, TPM, Secure Boot, BitLocker), com CPU e RAM ao vivo e avisos como "bateria gasta" ou "disco quase cheio". Dá para copiar tudo ou salvar um relatório.
+- **Sobre este PC:** a ficha completa da máquina (processador, memória pente a pente, discos, rede, saúde da bateria, BIOS, TPM, Secure Boot, BitLocker), com CPU, RAM e **temperatura** ao vivo e avisos como "bateria gasta" ou "disco quase cheio". Dá para copiar tudo ou salvar um relatório.
 - **Pesquisa com resumo:** busca na web, lê as primeiras páginas e a IA resume com as fontes.
 - **Apps:** importe os atalhos da área de trabalho e do menu Iniciar (com o ícone real de cada app) e abra tudo pela ilha.
 - **Voz:** "toca Legião Urbana", "pausa", "abre o Elo", "conecta o AirPods", "vai chover hoje?", "pesquisa o preço do dólar", "manda pro celular: comprar pão". A resposta também é falada.
@@ -163,6 +163,7 @@ As chaves ficam guardadas criptografadas pelo sistema (DPAPI no Windows, chaveir
 - **iPhone:** o iOS não deixa outros apps repassarem notificações; use o "Vincular ao Celular" do Windows.
 - **Como administrador**, o Windows bloqueia arrastar arquivos do Explorer para o Jarvis. Use **Importar atalhos** ou **Escolher arquivo** na aba Apps.
 - **Linux:** a aba "Sobre este PC" mostra menos detalhes que no Windows.
+- **Temperatura no Windows:** sem programas extras, o Windows só mostra o sensor da placa (e pede administrador). Para ver o processador, cada núcleo, a placa de vídeo e o SSD, deixe o [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) aberto: o Jarvis lê os sensores dele. Placas NVIDIA aparecem sozinhas. No Linux, os sensores do kernel já trazem tudo.
 - **Modo "sempre ouvindo"** gasta a cota grátis do Groq mais rápido.
 
 ## Desenvolver

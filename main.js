@@ -372,6 +372,12 @@ ipcMain.handle('sys:info', (_e, part) => wrap(async () => {
 }));
 ipcMain.handle('sys:refresh', () => { sysCache = {}; return true; });
 
+let tempsBusy = null;
+ipcMain.handle('sys:temps', () => wrap(async () => {
+  if (!IS_WIN) return lx.temps();
+  if (!tempsBusy) tempsBusy = runPs('temps.ps1', [], 15000).finally(() => { tempsBusy = null; });
+  return tempsBusy;
+}));
 let lastCpu = os.cpus();
 ipcMain.handle('sys:live', () => {
   const now = os.cpus();

@@ -406,4 +406,29 @@ function lock() {
   if (has('xdg-screensaver')) spawn('xdg-screensaver', ['lock'], { detached: true, stdio: 'ignore' }).unref();
 }
 
-module.exports = { scanShortcuts, getIcons, launch, startMedia, bt, startNotif, micInUse, teamsWindowTitle, callKey, sysinfo, setAutostart, lock, has, parseDesktop };
+/** Temperaturas pelos sensores do kernel (hwmon), no mesmo formato do temps.ps1. */
+function temps() {
+  const out = { source: 'hwmon', sensors: [] };
+  const base = '/sys/class/hwmon';
+  let dirs = [];
+  try { dirs = fs.readdirSync(base); } catch { return out; }
+  const read = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
+  for (const d of dirs) {
+    const dir = path.join(base, d), chip = read(path.join(dir, 'name'));
+    const group = /coretemp|k10temp|zenpower|cpu/.test(chip) ? 'cpu' : /amdgpu|nouveau|radeon|nvidia|i915|xe/.test(chip) ? 'gpu'
+      : /nvme|drivetemp/.test(chip) ? 'disk' : 'board';
+    let files = [];
+    try { files = fs.readdirSync(dir).filter((f) => /^temp\d+_input$/.test(f)); } catch { continue; }
+    for (const f of files) {
+      const c = +read(path.join(dir, f)) / 1000;
+      if (!(c > 0 && c < 150)) continue;
+      const label = read(path.join(dir, f.replace('_input', '_label')));
+      const name = group === 'cpu' ? (label || 'Processador').replace(/^Package id \d+$/, 'Processador').replace(/^Tctl$|^Tdie$/, 'Processador')
+        : group === 'gpu' ? 'Placa de vídeo' : group === 'disk' ? `SSD${label && !/Composite/i.test(label) ? ' ' + label : ''}` : (label || (chip === 'acpitz' ? 'Sensor da placa' : chip));
+      out.sensors.push({ name, group, c: Math.round(c * 10) / 10 });
+    }
+  }
+  return out;
+}
+
+module.exports = { temps, scanShortcuts, getIcons, launch, startMedia, bt, startNotif, micInUse, teamsWindowTitle, callKey, sysinfo, setAutostart, lock, has, parseDesktop };
