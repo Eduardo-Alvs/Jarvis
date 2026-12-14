@@ -1076,9 +1076,9 @@ app.whenReady().then(() => {
   createTray();
   if (!process.env.JARVIS_NOMEDIA) startMedia();
   startNtfy();
-  startNotif();
+  if (!process.env.JARVIS_NOCALL) startNotif();
   startPhone();
-  setTimeout(pollExternalCall, 5000);
+  if (!process.env.JARVIS_NOCALL) setTimeout(pollExternalCall, 5000);
   setTimeout(() => scanShortcutsCached().catch(() => {}), 20000); // deixa o “Importar atalhos” instantâneo
   // compartilhar tela no Teams dentro do Jarvis: usa a tela principal
   session.fromPartition('persist:teams').setDisplayMediaRequestHandler(async (_req, cb) => {
