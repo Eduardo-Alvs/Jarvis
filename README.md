@@ -49,8 +49,8 @@ As mensagens do WhatsApp e do Teams chegam como um balão na ilha, com um campo 
 
 <img src="docs/resposta.png" alt="Resposta rápida a uma mensagem">
 
-### Ligações do Teams
-Durante uma reunião, a ilha vira o controle da chamada: microfone, câmera, compartilhar tela e desligar.
+### Ligações do Teams e do WhatsApp
+Quando alguém liga, a ilha mostra **Atender** e **Recusar**. Durante a chamada, ela vira o controle: microfone, câmera, compartilhar tela e desligar. Com o painel aberto, os mesmos botões ficam numa barra no topo.
 
 <img src="docs/ligacao.png" alt="Controle de ligação do Teams">
 

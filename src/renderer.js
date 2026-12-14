@@ -32,6 +32,7 @@ const P = {
   cam: '<rect x="2.5" y="6" width="13.5" height="12" rx="2"/><path d="M16 10.5l5.5-3v9l-5.5-3"/>',
   camOff: '<path d="M3 3l18 18M16 16a2 2 0 0 1-2 2H4.5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2H6M10 6h4a2 2 0 0 1 2 2v2.5l5.5-3v9"/>',
   share: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 14V8M9 10.5l3-3 3 3M8 20.5h8"/>',
+  pickup: '<path d="M6.6 3.5h2.6l1.6 4.2-2 1.4a10.5 10.5 0 0 0 6.1 6.1l1.4-2 4.2 1.6v2.6a1.9 1.9 0 0 1-2 1.9A15.5 15.5 0 0 1 4.6 5.5a1.9 1.9 0 0 1 2-2z"/>',
   hang: '<path d="M3 14.5c5-4.7 13-4.7 18 0l-2.3 2.6-3.5-1.6.2-2.6a11 11 0 0 0-6.8 0l.2 2.6-3.5 1.6z"/>',
   send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
@@ -90,7 +91,8 @@ let activity = null, activityT;
 
 // ---------------------------------------------------------------- tamanhos e estados
 const hasMusic = () => !media.none && !!media.title;
-const inCall = () => call.inCall || extCall.inCall;
+const inCall = () => call.inCall || waCall.inCall || extCall.inCall;
+let waCall = { inCall: false }, incoming = null;
 let mini = false, miniUnread = 0;
 const BOT = '<svg class="bot" viewBox="0 0 64 64"><line x1="32" y1="9" x2="32" y2="16" stroke="#ededf0" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#a9c7ff"/><rect x="11" y="16" width="42" height="34" rx="12" fill="#ededf0"/><rect x="17" y="24" width="30" height="16" rx="8" fill="#000"/><circle cx="25.5" cy="32" r="3.2" fill="#a9c7ff"/><circle cx="38.5" cy="32" r="3.2" fill="#a9c7ff"/></svg>';
 function renderMini() {
@@ -139,7 +141,7 @@ async function setState(s) {
   if (s !== 'mini' && (w < winW || h < winH)) shrinkT = setTimeout(() => { winW = w; winH = h; jarvis.resize(w, h); }, 520);
   placeChat();
 }
-const baseState = () => (mini ? 'mini' : activity ? 'activity' : inCall() ? 'call' : 'compact');
+const baseState = () => (activity?.force ? 'activity' : mini ? 'mini' : activity ? 'activity' : inCall() ? 'call' : 'compact');
 let winMode = '';
 function expand(tab) { if (tab) showTab(tab); if (state !== 'expanded') { if (state === 'mini') miniUnread = 0; setState('expanded'); } }
 function collapse() {
@@ -211,6 +213,11 @@ jarvis.onToggle((mode) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { collapse(); if (state === 'activity') endActivity(); } });
 
 function showActivity(a, ms = 4500) {
+  if (a.force) {
+    activity = a; renderActivity(); clearTimeout(activityT);
+    if (ms) activityT = setTimeout(() => endActivity(), ms);
+    return setState('activity');
+  }
   if (mini && state !== 'expanded') {
     // na bolinha não abre balão: só marca e dá um pulinho
     if (!a.glyph || a.glyph !== 'check') miniUnread++;
@@ -242,7 +249,9 @@ function renderActivity() {
     <div class="a-row">${a.img ? `<div class="a-icon" style="background:center/cover url('${a.img}')"></div>` : iconBox(a)}
       <div class="a-text">${a.app ? `<div class="a-app">${esc(a.app)}</div>` : ''}<div class="a-title">${esc(a.title)}</div>${a.body ? `<div class="a-body">${esc(a.body)}</div>` : ''}</div>
       ${a.wave ? '<div class="wave" id="wave">' + '<i></i>'.repeat(9) + '</div>' : ''}</div>
+    ${a.actions ? `<div class="a-actions">${a.actions.map((x, i) => `<button type="button" class="${x.cls}" data-act="${i}">${x.icon ? icon(x.icon) : ''}${esc(x.label)}</button>`).join('')}</div>` : ''}
     ${a.reply ? `<form class="a-reply"><input placeholder="Responder ${esc(a.chat || '')}" autocomplete="off"><button type="submit" title="Enviar">${icon('send')}</button></form>` : ''}`;
+  $$('#activity [data-act]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); a.actions[+b.dataset.act].fn(); }));
   // altura sob medida: nada de texto cortado em cima ou embaixo
   const el = $('#activity'), W = a.reply ? 450 : 440;
   el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.width = W + 'px';
@@ -294,11 +303,15 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------------------------------------------------------------- logos oficiais dos serviços
+function setCallLogo(service) {
+  const src = service === 'whatsapp' ? svc.whatsapp : svc.teams;
+  if (src) $('#callLogo').src = $('#cbLogo').src = src;
+}
 async function loadServiceIcons() {
   try { svc = await jarvis.serviceIcons(); } catch { svc = {}; }
   $$('img[data-svc]').forEach((img) => { if (svc[img.dataset.svc]) img.src = svc[img.dataset.svc]; else img.remove(); });
   if (cfg) renderBotWho();
-  if (svc.teams) $('#callLogo').src = $('#cbLogo').src = svc.teams;
+  setCallLogo();
   renderNotifs();
 }
 
@@ -822,7 +835,10 @@ const TEAMS_PROBE = `(() => {
   const q = (l) => { for (const s of l) { const e = document.querySelector(s); if (e) return e; } return null; };
   const byLabel = (re) => [...document.querySelectorAll('button[aria-label]')].find((b) => re.test(b.getAttribute('aria-label')));
   const hang = q(['#hangup-button', '[data-tid="call-hangup"]', '[data-tid="hangup-main-btn"]']) || byLabel(/^(sair|leave|desligar|hang up)/i);
-  if (!hang) return { inCall: false };
+  if (!hang) {
+    const acc = byLabel(/^(aceitar|accept|atender|answer)/i);
+    return { inCall: false, incoming: !!acc, caller: acc ? (document.querySelector('[data-tid="incoming-call-caller-name"], [data-tid*="caller"]')?.textContent || '').trim() : '' };
+  }
   const mic = q(['#microphone-button', '[data-tid="toggle-mute"]']) || byLabel(/(microfone|microphone|mudo|mute)/i);
   const cam = q(['#video-button', '[data-tid="toggle-video"]']) || byLabel(/(c[aâ]mera|camera)/i);
   const lab = (e) => ((e && e.getAttribute('aria-label')) || '') + ' ' + ((e && e.getAttribute('data-state')) || '');
@@ -838,6 +854,8 @@ const TEAMS_ACT = `(a) => {
     video: () => q(['#video-button', '[data-tid="toggle-video"]']) || byLabel(/(c[aâ]mera|camera)/i),
     share: () => q(['#screenshare-button', '#share-button', '[data-tid="share-button"]', '[data-tid="callingButtons-screenShare"]']) || byLabel(/(compartilhar|share)/i),
     leave: () => q(['#hangup-button', '[data-tid="call-hangup"]', '[data-tid="hangup-main-btn"]']) || byLabel(/^(sair|leave|desligar|hang up)/i),
+    accept: () => byLabel(/^(aceitar com [aá]udio|accept with audio)/i) || byLabel(/^(aceitar|accept|atender|answer)/i),
+    decline: () => byLabel(/^(recusar|decline|rejeitar|ignorar|ignore)/i),
   };
   const el = map[a] && map[a]();
   if (!el) return false;
@@ -852,15 +870,59 @@ async function probeCall() {
     if (s.inCall) call = { ...s, source: 'jarvis', since: was ? call.since : Date.now() };
     else call = { inCall: false };
     if (was !== call.inCall) onCallChange();
+    setIncoming('teams-jarvis', s.incoming ? { service: 'teams', caller: s.caller } : null);
   }
-  setTimeout(probeCall, call.inCall ? 1200 : 2500);
+  // WhatsApp (dentro do Jarvis): ligação em andamento ou chegando
+  if (wvReady.whatsapp && (wvLogged.whatsapp || waCall.inCall)) {
+    const r = await jarvis.waCall('state');
+    const was = waCall.inCall;
+    if (r.inCall) waCall = { ...waCall, inCall: true, service: 'whatsapp', muted: r.muted, video: r.video, canShare: r.canShare,
+      title: r.title && !/^whatsapp$/i.test(r.title) ? r.title : waCall.title || 'Ligação no WhatsApp', since: was ? waCall.since : Date.now(), window: r.window };
+    else waCall = { inCall: false };
+    if (was !== waCall.inCall) onCallChange(); else if (waCall.inCall) renderCall();
+    setIncoming('whatsapp', r.incoming && !r.inCall ? { service: 'whatsapp', caller: r.title && !/^whatsapp$/i.test(r.title) ? r.title : '' } : null);
+  }
+  setTimeout(probeCall, inCall() || incoming ? 1200 : 2500);
+}
+jarvis.onWaCallWin((open) => { if (open) { probeCall(); } });
+jarvis.onCallIncoming((inc) => setIncoming('teams-external', inc));
+/** Chamada recebida: balão com Atender e Recusar, mesmo com o painel aberto ou na bolinha. */
+const incomingFrom = {};
+function setIncoming(key, inc) {
+  const before = JSON.stringify(incomingFrom[key] || null);
+  incomingFrom[key] = inc;
+  if (before === JSON.stringify(inc || null)) return;
+  const cur = Object.entries(incomingFrom).find(([, v]) => v);
+  if (!cur) { if (incoming) { incoming = null; if (activity?.incoming) endActivity(); } return; }
+  const [k, v] = cur;
+  incoming = { ...v, key: k };
+  const app = v.service === 'whatsapp' ? 'WhatsApp' : 'Teams';
+  showActivity({
+    source: v.service, app, incoming: true, force: true,
+    title: v.caller ? `${v.caller} está ligando` : `Ligação no ${app}`, body: 'Chamada recebida',
+    actions: [
+      { label: 'Recusar', cls: 'decline', icon: 'hang', fn: () => answerCall('decline') },
+      { label: 'Atender', cls: 'accept', icon: 'pickup', fn: () => answerCall('accept') },
+    ],
+    onClick: () => { if (incoming?.key === 'whatsapp') openChat('whatsapp'); else if (incoming?.key === 'teams-jarvis') openChat('teams'); else jarvis.callExternal('focus'); },
+  }, 0);
+}
+async function answerCall(act) {
+  const inc = incoming; if (!inc) return;
+  let ok = false;
+  if (inc.key === 'whatsapp') ok = !!(await jarvis.waCall(act)).ok;
+  else if (inc.key === 'teams-jarvis') ok = (await runIn('teams', TEAMS_ACT, act)) === true;
+  else ok = !!(await jarvis.callExternal(act)).ok;
+  incomingFrom[inc.key] = null; incoming = null; endActivity();
+  if (!ok) showActivity({ glyph: 'warn', title: `Não consegui ${act === 'accept' ? 'atender' : 'recusar'}`, body: 'Atenda pela janela do app.' }, 4000);
+  setTimeout(probeCall, 600);
 }
 jarvis.onCallExternal((s) => {
   const was = inCall();
   extCall = s;
   if (was !== inCall()) onCallChange(); else renderCall();
 });
-const activeCall = () => (call.inCall ? call : extCall);
+const activeCall = () => (call.inCall ? call : waCall.inCall ? waCall : extCall);
 function onCallChange() {
   renderCall();
   if (!inCall()) jarvis.sendCallState({ inCall: false });
@@ -871,9 +933,10 @@ function renderCall() {
   const c = activeCall();
   if (!c.inCall) { if (!$('#callBar').hidden) { $('#callBar').hidden = true; placeChat(); } return; }
   // balão recolhido e barra dentro do painel aberto mostram o mesmo estado
+  setCallLogo(c.service);
   for (const [timer, title, mute, video, share, hang] of [['#callTimer', '#callTitle', '#callMute', '#callVideo', '#callShare', '.v-call .hang'], ['#cbTimer', '#cbTitle', '#cbMute', '#cbVideo', '#cbShare', '#cbHang']]) {
     $(timer).textContent = fmtClock(Date.now() - (c.since || Date.now()));
-    $(title).textContent = c.title || 'Chamada no Teams';
+    $(title).textContent = c.title || (c.service === 'whatsapp' ? 'Ligação no WhatsApp' : 'Chamada no Teams');
     $(mute).innerHTML = icon(c.muted ? 'micOff' : 'mic'); $(mute).classList.toggle('off', c.muted === true);
     $(mute).title = c.muted ? 'Ligar microfone' : 'Desligar microfone';
     $(video).innerHTML = icon(c.video ? 'cam' : 'camOff'); $(video).classList.toggle('on', c.video === true);
@@ -885,6 +948,16 @@ function renderCall() {
   jarvis.sendCallState({ inCall: true, muted: c.muted, video: c.video, since: c.since, title: c.title });
 }
 async function callAction(a) {
+  if (!call.inCall && waCall.inCall) {
+    const before = { ...waCall };
+    if (a === 'mute' && waCall.muted != null) waCall.muted = !waCall.muted;
+    if (a === 'video' && waCall.video != null) waCall.video = !waCall.video;
+    renderCall();
+    const r = await jarvis.waCall(a);
+    if (!r.ok) { waCall = before; renderCall(); showActivity({ glyph: 'warn', title: 'Não achei esse botão na ligação do WhatsApp', body: 'Use a janela da ligação.' }, 4000); }
+    setTimeout(probeCall, 500);
+    return;
+  }
   if (call.inCall) {
     await runIn('teams', TEAMS_ACT, a);
     if (a === 'share') openChat('teams'); // a escolha da tela acontece na própria página
@@ -903,7 +976,9 @@ async function callAction(a) {
   }
 }
 function openCall() {
-  if (call.inCall) openChat('teams'); else if (extCall.inCall) jarvis.callExternal('focus');
+  if (call.inCall) openChat('teams');
+  else if (waCall.inCall) { if (waCall.window) jarvis.waCall('focus'); else openChat('whatsapp'); }
+  else if (extCall.inCall) jarvis.callExternal('focus');
 }
 $('#callApp').addEventListener('click', openCall);
 $('#cbApp').addEventListener('click', openCall);
@@ -1586,7 +1661,9 @@ function applyConfig() {
   loadServiceIcons();
   setInterval(loadBt, 60000);
   setTimeout(probeCall, 4000);
-  if (!cfg.hasKey.groq && !cfg.hasKey.gemini && !cfg.hasKey.openrouter && !cfg.hasKey.xai && cfg.ai.provider !== 'ollama') {
-    setTimeout(() => showActivity({ glyph: 'info', title: 'Olá, sou o Jarvis', body: 'Adicione uma chave grátis da Groq para ativar a IA e a voz.', onClick: () => { pinned = true; expand('settings'); } }, 8000), 1500);
+  // só na primeira vez: a IA já funciona sem conta; entrar numa conta grátis tira o limite
+  if (!localStorage.getItem('welcomed') && cfg.ai.provider === 'free') {
+    localStorage.setItem('welcomed', '1');
+    setTimeout(() => showActivity({ glyph: 'info', title: 'Olá, sou o Jarvis', body: 'Clique para conhecer o bot de IA. Ele já funciona; entrar numa conta grátis tira o limite.', onClick: () => { pinned = true; expand('bot'); showBotConnect(true); } }, 8000), 1500);
   }
 })();

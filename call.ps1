@@ -1,6 +1,6 @@
 ﻿# Controla uma chamada do Teams aberta FORA do Jarvis (navegador ou app novo do Teams).
 # Fica aberto e recebe comandos pela entrada padrão, um por linha:
-#   state | mute | video | share | leave | hand | focus
+#   state | mute | video | share | leave | hand | focus | accept | decline
 # Usa a acessibilidade do Windows (UI Automation) para ler e apertar os botões reais
 # da reunião, sem roubar o foco. Se não achar o botão, cai no atalho de teclado do Teams.
 # Responde uma linha JSON por comando.
@@ -68,6 +68,29 @@ function Get-State {
     $video = $null; if ($cam) { $video = [bool]($cam -match 'desativar (a )?c[aâ]mera|desligar (a )?c[aâ]mera|turn camera off|turn off camera|stop video') }
     return @{ ok = $true; found = $true; inCall = [bool]($b | Where-Object Id -eq 'hangup'); muted = $muted; video = $video; title = $w.Current.Name }
 }
+# Chamada recebida: o Teams mostra uma janelinha com "Aceitar" e "Recusar"
+$script:incomingWin = $null
+function Get-Incoming {
+    $cands = @($UIA::RootElement.FindAll($Scope::Children, [Windows.Automation.Condition]::TrueCondition) |
+        Where-Object { $_.Current.Name -match 'Teams|chamada|call' })
+    foreach ($w in $cands) {
+        try { $btns = $w.FindAll($Scope::Descendants, $buttonCond) } catch { continue }
+        $acc = $null; $dec = $null
+        foreach ($b in $btns) {
+            $n = $b.Current.Name
+            if (-not $acc -and $n -match '^(aceitar|accept|atender|answer)') { $acc = $b }
+            elseif (-not $dec -and $n -match '^(recusar|decline|rejeitar|ignorar|ignore)') { $dec = $b }
+        }
+        if ($acc) {
+            $script:incomingWin = $w
+            # quem liga: o maior texto da janela que não é botão
+            $texts = @($w.FindAll($Scope::Descendants, (New-Object Windows.Automation.PropertyCondition($UIA::ControlTypeProperty, [Windows.Automation.ControlType]::Text))) |
+                ForEach-Object { $_.Current.Name } | Where-Object { $_ -and $_.Length -lt 80 -and $_ -notmatch 'Teams|chamada|call|aceitar|recusar' })
+            return @{ found = $true; accept = $acc; decline = $dec; caller = ($texts | Select-Object -First 1); video = [bool]($acc.Current.Name -match 'v[ií]deo|video') }
+        }
+    }
+    return @{ found = $false }
+}
 function Press-Key($action) {
     $keys = @{ mute = '^+m'; video = '^+o'; share = '^+e'; leave = '^+h'; hand = '^+k' }
     $w = Find-Window
@@ -88,7 +111,18 @@ while ($true) {
     if (-not $cmd) { continue }
     $res = $null
     try {
-        if ($cmd -eq 'state') { $res = Get-State }
+        if ($cmd -eq 'state') {
+            $res = Get-State
+            if (-not $res.inCall) { $inc = Get-Incoming; if ($inc.found) { $res.incoming = $true; $res.caller = $inc.caller } }
+        }
+        elseif ($cmd -eq 'accept' -or $cmd -eq 'decline') {
+            $inc = Get-Incoming
+            $b = if ($cmd -eq 'accept') { $inc.accept } else { $inc.decline }
+            $ok = $false
+            if ($b) { try { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $ok = $true } catch { } }
+            $res = @{ ok = $ok; via = 'button' }
+            if (-not $ok) { $res.error = 'Não achei a chamada recebida do Teams' }
+        }
         elseif ($cmd -eq 'focus') { $res = @{ ok = (Press-Key 'focus'); via = 'focus' } }
         else {
             $key = if ($cmd -eq 'leave') { 'hangup' } else { $cmd }

@@ -118,6 +118,13 @@ img.svc { width: 16px; height: 16px; border-radius: 4px; object-fit: contain; fl
 .call-btns .hang { background: var(--red); color: #2a0f0d; }
 .call-btns .hang:hover { background: #f8c9c4; }
 .call-btns svg.i { width: 17px; height: 17px; }
+.a-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.a-actions button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px; border-radius: 17px; font-weight: 600; }
+.a-actions button svg.i { width: 16px; height: 16px; }
+.a-actions .accept { background: var(--green); color: #0f2a18; }
+.a-actions .accept:hover { background: #c9ebd3; }
+.a-actions .decline { background: var(--red); color: #2a0f0d; }
+.a-actions .decline:hover { background: #f8c9c4; }
 .callbar { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; margin: -4px 0 12px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
 .callbar .call-btns button { width: 34px; height: 34px; }
 

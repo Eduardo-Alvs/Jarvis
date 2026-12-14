@@ -1,7 +1,7 @@
 // Jarvis — ilha dinâmica para Windows e Linux
 const {
   app, BrowserWindow, ipcMain, screen, shell, globalShortcut, Tray, Menu,
-  nativeImage, safeStorage, session, net, dialog, clipboard, desktopCapturer,
+  nativeImage, safeStorage, session, net, dialog, clipboard, desktopCapturer, webContents,
 } = require('electron');
 const os = require('os');
 const path = require('path');
@@ -171,14 +171,33 @@ function resizeIsland(w, h, mode) {
   const W = Math.round(w + PAD * 2), H = Math.round(h + TOP + PAD);
   islandSize = [W, H];
   miniSized = mode === 'mini';
+  const grow = W > (island.getBounds().width || 0) + 2 || H > (island.getBounds().height || 0) + 2;
   island.setBounds(miniSized ? miniBounds(W, H) : { x: islandX(W), y: wa.y, width: W, height: H });
+  if (grow) repaint();
+}
+/** Janela transparente no Windows às vezes cresce mas continua desenhando no tamanho antigo
+ *  (o painel aparece cortado). Um "empurrãozinho" no tamanho força o redesenho. */
+let repaintT = null;
+function repaint() {
+  if (!IS_WIN) return;
+  clearTimeout(repaintT);
+  repaintT = setTimeout(() => {
+    if (!island || island.isDestroyed() || dragT) return;
+    const b = island.getBounds();
+    island.setBounds({ ...b, height: b.height + 1 });
+    island.setBounds(b);
+    island.webContents.invalidate();
+  }, 80);
 }
 /** Se o Windows empurrar a ilha (ex.: ao voltar do navegador), devolve para o lugar. */
 function keepPlaced(force) {
   if (!island || island.isDestroyed() || dragT || !islandSize[0]) return;
   const [W, H] = islandSize, b = island.getBounds(), wa = screen.getPrimaryDisplay().workArea;
   const want = miniSized ? miniBounds(W, H) : { x: islandX(W), y: wa.y, width: W, height: H };
-  if (force || Math.abs(b.x - want.x) > 1 || Math.abs(b.y - want.y) > 1 || b.width !== W || b.height !== H) island.setBounds(want);
+  // tolerância de 2 px: com escala de tela (125%, 150%) o Windows arredonda e não queremos redimensionar à toa
+  const off = (a, c) => Math.abs(a - c) > 2;
+  if (force || off(b.width, W) || off(b.height, H)) { island.setBounds(want); repaint(); }
+  else if (off(b.x, want.x) || off(b.y, want.y)) island.setPosition(want.x, want.y);
 }
 ipcMain.on('island:drag', (_e, phase) => {
   const wa = screen.getPrimaryDisplay().workArea;
@@ -890,10 +909,15 @@ function applyCallState(s) {
   }
   return false;
 }
+let teamsIncoming = null;
 async function pollExternalCall() {
   if (IS_WIN) {
     try {
       const s = await callCmd('state');
+      // chamada recebida no Teams do PC/navegador: avisa a ilha para mostrar Atender/Recusar
+      const inc = s && s.incoming ? { service: 'teams', caller: s.caller || '', external: true } : null;
+      if (JSON.stringify(inc) !== JSON.stringify(teamsIncoming)) { teamsIncoming = inc; island?.webContents.send('call:incoming', inc); }
+      if (inc) { setTimeout(pollExternalCall, 1200); return; }
       if (applyCallState(s)) {
         island?.webContents.send('call:external', extCall);
         setTimeout(pollExternalCall, 1500);
@@ -1012,8 +1036,77 @@ app.on('web-contents-created', (_e, wc) => {
     prefs.nodeIntegration = false;
     prefs.backgroundThrottling = false;
   });
-  // links "abrir em nova janela" vão para o navegador padrão
-  wc.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // Janelas do próprio WhatsApp/Teams (ex.: a janela da chamada) abrem no Jarvis;
+  // links para outros sites vão para o navegador padrão.
+  wc.setWindowOpenHandler(({ url }) => {
+    const svc = chatService(wc);
+    let host = '';
+    try { host = new URL(url).hostname; } catch { /* about:blank */ }
+    const own = svc && (url === 'about:blank' || url === '' || (svc === 'whatsapp' ? /(^|\.)whatsapp\.(com|net)$/.test(host) : /teams\.(microsoft|live)\.com$|(^|\.)microsoft\.com$|(^|\.)skype\.com$/.test(host)));
+    if (own) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 460, height: 760, minWidth: 360, minHeight: 480, backgroundColor: '#000000', autoHideMenuBar: true,
+          title: svc === 'whatsapp' ? 'Ligação do WhatsApp' : 'Teams', icon: path.join(__dirname, 'build', 'icon.png'),
+        },
+      };
+    }
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  wc.on('did-create-window', (win) => {
+    if (chatService(wc) !== 'whatsapp') return;
+    waCallWin = win;
+    win.setAlwaysOnTop(false);
+    win.on('closed', () => { if (waCallWin === win) { waCallWin = null; island?.webContents.send('wa:callwin', false); } });
+    island?.webContents.send('wa:callwin', true);
+  });
+});
+let waCallWin = null;
+function chatService(wc) {
+  try {
+    if (wc.session === session.fromPartition('persist:whatsapp')) return 'whatsapp';
+    if (wc.session === session.fromPartition('persist:teams')) return 'teams';
+  } catch { /* antes do app pronto */ }
+  return '';
+}
+// Botões da chamada do WhatsApp Web (na janela da chamada ou na própria página)
+const WA_CALL_JS = String.raw`(async (act) => {
+  const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const btns = [...document.querySelectorAll('button, [role="button"]')].map((b) => ({ b, l: norm(b.getAttribute('aria-label') || b.getAttribute('title') || b.textContent) }));
+  const find = (rx, not) => btns.find((x) => rx.test(x.l) && !(not && not.test(x.l)));
+  const end = find(/encerrar|desligar|end call|hang ?up|leave call|sair da chamada/);
+  const accept = find(/^aceitar|^atender|^accept|^answer/);
+  const decline = find(/^recusar|^rejeitar|^decline|^ignore|^ignorar/);
+  const mic = find(/microfone|microphone|\bmic\b|mudo|mute/);
+  const cam = find(/camera|video/, /chamada de video|video call/);
+  const share = find(/compartilhar|share screen|apresentar/);
+  const pressed = (x) => x && (x.b.getAttribute('aria-pressed') === 'true' || x.b.getAttribute('aria-checked') === 'true');
+  const muted = mic ? (/ativar|unmute|ligar|turn on/.test(mic.l) || (pressed(mic) && /mudo|mute/.test(mic.l))) : null;
+  const video = cam ? (/desativar|desligar|turn off|stop|parar/.test(cam.l)) : null;
+  const click = (x) => { if (!x) return false; x.b.click(); return true; };
+  let ok = true;
+  if (act === 'mute') ok = click(mic); else if (act === 'video') ok = click(cam); else if (act === 'share') ok = click(share);
+  else if (act === 'leave') ok = click(end); else if (act === 'accept') ok = click(accept); else if (act === 'decline') ok = click(decline);
+  const title = (document.title || '').replace(/^\(\d+\)\s*/, '').replace(/\s*[-|]\s*WhatsApp.*$/i, '').trim();
+  return { ok, inCall: !!end, incoming: !end && !!accept, muted, video, canShare: !!share, title };
+})`;
+const waGuest = () => webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getType() === 'webview' && chatService(w) === 'whatsapp');
+/** Lê/aperta os botões da chamada do WhatsApp: na janela da chamada, se houver, senão na página (chamada recebida). */
+ipcMain.handle('wa:call', async (_e, act) => {
+  const win = waCallWin && !waCallWin.isDestroyed() ? waCallWin : null;
+  if (act === 'focus') { if (win) { win.show(); win.focus(); } return { ok: !!win, inCall: !!win }; }
+  const targets = [win?.webContents, waGuest()].filter(Boolean);
+  let best = { ok: false, inCall: false, incoming: false };
+  for (const wc of targets) {
+    try {
+      const r = await Promise.race([wc.executeJavaScript(`${WA_CALL_JS}(${JSON.stringify(act || 'state')})`, true), new Promise((res) => setTimeout(() => res(null), 2500))]);
+      if (r && (r.inCall || r.incoming)) return { ...r, window: wc === win?.webContents };
+      if (r) best = { ...best, ...r, ok: best.ok || r.ok };
+    } catch { /* página ainda carregando */ }
+  }
+  return { ...best, inCall: !!win || best.inCall, window: !!win };
 });
 
 // ---------------------------------------------------------------- ipc gerais
@@ -1078,6 +1171,13 @@ function setAutostart(on) {
 app.whenReady().then(() => {
   loadConfig();
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'notifications', 'clipboard-sanitized-write'].includes(perm)));
+  // WhatsApp e Teams dentro do Jarvis: microfone, câmera, tela e alto-falante liberados (para ligações)
+  const CHAT_PERMS = ['media', 'display-capture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'speaker-selection', 'idle-detection', 'window-management'];
+  for (const part of ['persist:whatsapp', 'persist:teams']) {
+    const ses = session.fromPartition(part);
+    ses.setPermissionRequestHandler((_wc, perm, cb) => cb(CHAT_PERMS.includes(perm)));
+    ses.setPermissionCheckHandler((_wc, perm) => CHAT_PERMS.includes(perm) || perm === 'microphone' || perm === 'camera' || perm === 'audioCapture' || perm === 'videoCapture');
+  }
   createIsland();
   createTray();
   if (!process.env.JARVIS_NOMEDIA) startMedia();
@@ -1086,11 +1186,13 @@ app.whenReady().then(() => {
   startPhone();
   if (!process.env.JARVIS_NOCALL) setTimeout(pollExternalCall, 5000);
   setTimeout(() => scanShortcutsCached().catch(() => {}), 20000); // deixa o “Importar atalhos” instantâneo
-  // compartilhar tela no Teams dentro do Jarvis: usa a tela principal
-  session.fromPartition('persist:teams').setDisplayMediaRequestHandler(async (_req, cb) => {
-    const sources = await desktopCapturer.getSources({ types: ['screen'] });
-    cb(sources[0] ? { video: sources[0], audio: 'loopback' } : {});
-  });
+  // compartilhar tela no Teams e no WhatsApp dentro do Jarvis: usa a tela principal
+  for (const part of ['persist:teams', 'persist:whatsapp']) {
+    session.fromPartition(part).setDisplayMediaRequestHandler(async (_req, cb) => {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      cb(sources[0] ? { video: sources[0], audio: 'loopback' } : {});
+    });
+  }
   // apps antigos com ícone genérico: busca o ícone oficial de novo
   const old = cfg.apps.filter((a) => a.type === 'file' && (!a.icon || a.icon.length < 3000));
   if (old.length) getIcons(old.map((a) => a.path), 96).then((r) => { old.forEach((a) => { if (r[a.path]) a.icon = r[a.path]; }); saveConfigFile(); island?.webContents.send('apps:changed', cfg.apps); }).catch(() => {});
