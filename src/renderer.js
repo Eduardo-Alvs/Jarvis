@@ -383,12 +383,93 @@ function renderProgress() {
   $('#mDur').textContent = dur ? fmtTime(dur) : '';
   $('#mbRem').textContent = dur ? '-' + fmtTime(Math.max(0, dur - pos)) : '';
 }
-$('#musicSearch').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const q = $('#musicQ').value.trim(); if (q) playSearch(q, e.submitter?.dataset.where || 'spotify');
+// ---- busca de músicas (YouTube Music por padrão; Spotify com a conta do usuário)
+let musicSrc = 'ytmusic', musicItems = [], musicSel = -1, musicSeq = 0, musicTimer = 0, spStatus = { connected: false };
+function setMusicSrc(src, save) {
+  musicSrc = src === 'spotify' ? 'spotify' : 'ytmusic';
+  $$('#musicSrc button').forEach((b) => b.classList.toggle('on', b.dataset.src === musicSrc));
+  if (save) jarvis.spotify('source', musicSrc).then((r) => { if (r.ok) spStatus = r.data; });
+  runMusicSearch();
+}
+$$('#musicSrc button').forEach((b) => b.addEventListener('click', () => { setMusicSrc(b.dataset.src, true); $('#musicQ').focus(); }));
+$('#musicQ').addEventListener('input', () => { clearTimeout(musicTimer); musicTimer = setTimeout(runMusicSearch, 320); });
+$('#musicQ').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); if (!musicItems.length) return;
+    musicSel = (musicSel + (e.key === 'ArrowDown' ? 1 : -1) + musicItems.length) % musicItems.length;
+    $$('#musicResults .m-row').forEach((r, i) => { r.classList.toggle('sel', i === musicSel); if (i === musicSel) r.scrollIntoView({ block: 'nearest' }); });
+  } else if (e.key === 'Escape' && $('#musicQ').value) { e.stopPropagation(); $('#musicQ').value = ''; runMusicSearch(); }
 });
-function playSearch(q, where) {
-  jarvis.openExternal(where === 'youtube' ? 'https://music.youtube.com/search?q=' + encodeURIComponent(q) : 'spotify:search:' + encodeURIComponent(q));
+$('#musicSearch').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  clearTimeout(musicTimer);
+  if (!musicItems.length) await runMusicSearch();
+  if (musicItems.length) playMusicItem(Math.max(0, musicSel));
+});
+function musicNote(html) { $('#musicResults').innerHTML = `<div class="m-note">${html}</div>`; }
+function renderSpotifyConnect(err) {
+  musicItems = [];
+  $('#musicResults').innerHTML = `<div class="m-connect">
+    <h3>${svc.spotify ? `<img class="svc" src="${svc.spotify}" alt="">` : ''}Conectar sua conta do Spotify</h3>
+    <div class="muted" style="font-size:12.5px">O Spotify só libera a busca para apps conectados a uma conta. É feito uma vez só.</div>
+    <ol>
+      <li>Abra <a href="#" data-ext="https://developer.spotify.com/dashboard">developer.spotify.com/dashboard</a> e entre com sua conta.</li>
+      <li>Clique em <b>Create app</b>. Nome: Jarvis. Em <b>Redirect URI</b> cole <code data-copy="${esc(spStatus.redirect || 'http://127.0.0.1:47802/callback')}">${esc(spStatus.redirect || 'http://127.0.0.1:47802/callback')}</code> e marque <b>Web API</b>.</li>
+      <li>Copie o <b>Client ID</b> do app, cole aqui e clique em Conectar.</li>
+    </ol>
+    <div class="field-row"><input id="spClientId" placeholder="Client ID" value="${esc(spStatus.clientId || '')}" spellcheck="false"><button type="button" class="btn primary" id="spConnect">Conectar</button></div>
+    ${err ? `<div class="err">${esc(err)}</div>` : ''}
+  </div>`;
+  $('#musicResults [data-ext]').addEventListener('click', (e) => { e.preventDefault(); jarvis.openExternal(e.target.dataset.ext); });
+  $('#musicResults [data-copy]').addEventListener('click', (e) => { navigator.clipboard.writeText(e.target.dataset.copy); e.target.textContent = 'Copiado'; setTimeout(() => { e.target.textContent = e.target.dataset.copy; }, 1200); });
+  $('#spConnect').addEventListener('click', async () => {
+    const btn = $('#spConnect'); btn.disabled = true; btn.textContent = 'Aguardando login…';
+    const r = await jarvis.spotify('connect', $('#spClientId').value);
+    if (r.ok) { spStatus = r.data; runMusicSearch(); } else renderSpotifyConnect(r.error);
+  });
+}
+async function runMusicSearch() {
+  const q = $('#musicQ').value.trim(), seq = ++musicSeq;
+  musicSel = -1;
+  if (musicSrc === 'spotify' && !spStatus.connected) return renderSpotifyConnect();
+  if (!q) { musicItems = []; $('#musicResults').innerHTML = ''; return; }
+  if (!musicItems.length) musicNote('Buscando…');
+  const r = await jarvis.musicSearch(q, musicSrc);
+  if (seq !== musicSeq) return;
+  if (!r.ok) {
+    if (musicSrc === 'spotify' && /conect|expirou/i.test(r.error)) { spStatus.connected = false; return renderSpotifyConnect(r.error); }
+    musicItems = []; return musicNote('Não consegui buscar agora: ' + esc(r.error));
+  }
+  musicItems = r.data;
+  if (!musicItems.length) return musicNote(`Nada encontrado para “${esc(q)}”.`);
+  $('#musicResults').innerHTML = musicItems.map((m, i) => `<button type="button" class="m-row" data-i="${i}">
+    <span class="cover" style="background-image:url('${esc(m.thumb)}')"></span>
+    <span class="txt"><div class="t">${esc(m.title)}</div><div class="s">${esc([m.artist, m.album].filter(Boolean).join(' · '))}</div></span>
+    <span class="d">${esc(m.dur)}</span></button>`).join('')
+    + (musicSrc === 'spotify' ? '<div class="m-note" style="text-align:right;padding:6px 8px"><a href="#" id="spOut">Desconectar Spotify</a></div>' : '');
+  $$('#musicResults .m-row').forEach((b) => b.addEventListener('click', () => playMusicItem(+b.dataset.i)));
+  $('#spOut')?.addEventListener('click', async (e) => { e.preventDefault(); const x = await jarvis.spotify('disconnect'); if (x.ok) spStatus = x.data; runMusicSearch(); });
+}
+async function playMusicItem(i) {
+  const m = musicItems[i]; if (!m) return;
+  const row = $$('#musicResults .m-row')[i]; row?.classList.add('busy');
+  const r = await jarvis.musicPlay(m);
+  row?.classList.remove('busy');
+  if (!r.ok) return showActivity({ glyph: 'music', app: 'Música', title: 'Não consegui tocar', body: r.error }, 4000);
+  const where = m.source === 'spotify' ? 'Spotify' : 'YouTube Music';
+  showActivity({ img: m.thumb, source: m.source === 'spotify' ? 'spotify' : 'ytmusic', app: where, title: m.title, body: r.data.free ? 'Aberta no Spotify. Conta gratuita: aperte play no app.' : m.artist }, 2500);
+}
+async function initMusicSearch() {
+  const r = await jarvis.spotify('status'); if (r.ok) spStatus = r.data;
+  setMusicSrc(cfg?.music?.source || 'ytmusic');
+}
+/** "toca X" por voz/comando: busca na fonte preferida e toca o primeiro resultado. */
+async function playSearch(q, where) {
+  const src = where === 'spotify' || (where !== 'youtube' && musicSrc === 'spotify' && spStatus.connected) ? 'spotify' : 'ytmusic';
+  if (src === 'spotify' && !spStatus.connected) return jarvis.openExternal('spotify:search:' + encodeURIComponent(q));
+  const r = await jarvis.musicSearch(q, src);
+  if (r.ok && r.data.length) { musicItems = r.data; return playMusicItem(0); }
+  jarvis.openExternal(src === 'spotify' ? 'spotify:search:' + encodeURIComponent(q) : 'https://music.youtube.com/search?q=' + encodeURIComponent(q));
 }
 
 // ---------------------------------------------------------------- clima
@@ -928,7 +1009,7 @@ function quickParse(raw) {
   if (/^(muta|mutar|desmuta|desmutar) (o )?(microfone|mic)$/.test(t)) return { action: 'call', arg: 'mute' };
   if (/^(liga|desliga|ativa|desativa) (a )?camera$/.test(t)) return { action: 'call', arg: 'video' };
   if (/^compartilha(r)? (a )?tela$/.test(t)) return { action: 'call', arg: 'share' };
-  if ((m = t.match(/^(toca|tocar|coloca|colocar|poe|bota|play) (.+?)( no (spotify|youtube))?$/))) return { action: 'play_query', arg: m[2], where: m[4] || 'spotify' };
+  if ((m = t.match(/^(toca|tocar|coloca|colocar|poe|bota|play) (.+?)( no (spotify|youtube))?$/))) return { action: 'play_query', arg: m[2], where: m[4] || '' };
   if ((m = t.match(/^(abr[ea]|abrir) (o |a )?(whatsapp|zap|teams)$/))) return { action: 'open_chat', arg: /teams/.test(m[3]) ? 'teams' : 'whatsapp' };
   if ((m = t.match(/^(conecta|conectar|liga|ligar)( o| a| no| na)? (fone|airpods?|caixa|bluetooth)?\s*(.*)$/)) && (m[4] || m[3])) {
     if (/^bluetooth$/.test(m[3] || '') && !m[4]) return { action: 'bt_radio', arg: 'on' };
@@ -975,7 +1056,7 @@ async function runCommand(text, { spoken = false, forceBot = false, remote = fal
   switch (act.action) {
     case 'media': jarvis.media(act.arg); say({ pause: 'Pausado.', play: 'Tocando.', next: 'Próxima.', prev: 'Voltando.', volup: 'Volume aumentado.', voldown: 'Volume diminuído.', mute: 'Som alternado.' }[act.arg] || 'Ok.'); break;
     case 'call': if (inCall()) { await callAction(act.arg); say('Feito.'); } else say('Você não está em uma chamada.'); break;
-    case 'play_query': playSearch(act.arg, act.where || 'spotify'); say(`Procurando ${act.arg}.`); break;
+    case 'play_query': playSearch(act.arg, act.where); say(`Procurando ${act.arg}.`); break;
     case 'open_chat': openChat(act.arg); say(`Abrindo ${act.arg === 'teams' ? 'o Teams' : 'o WhatsApp'}.`); break;
     case 'open_url': jarvis.openExternal(act.arg); say('Abrindo.'); break;
     case 'open_app': {
@@ -1291,7 +1372,7 @@ function applyConfig() {
   apps = cfg.apps || [];
   applyConfig();
   selectChat('whatsapp');
-  renderApps(); renderNotifs(); renderMusic(); renderBot();
+  renderApps(); renderNotifs(); renderMusic(); renderBot(); initMusicSearch();
   showTab('home');
   tick();
   loadWeather();

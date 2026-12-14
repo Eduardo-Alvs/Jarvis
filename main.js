@@ -57,6 +57,7 @@ const DEFAULTS = {
   phone: { token: '', lastDevice: '', fw: false },
   autostart: false,
   apps: [],
+  music: { source: 'ytmusic', spotifyClientId: '' },
 };
 let cfg;
 
@@ -437,6 +438,17 @@ async function pageText(url) {
       .replace(/\s+/g, ' ').slice(0, 2500);
   } catch { return ''; }
 }
+const music = require('./music');
+music.init({ getKey, setKey, cfg: () => cfg, save: saveConfigFile });
+ipcMain.handle('music:search', (_e, q, source) => wrap(() => music.search(String(q || '').slice(0, 200), source)));
+ipcMain.handle('music:play', (_e, item) => wrap(() => music.play(item)));
+ipcMain.handle('music:spotify', (_e, action, arg) => wrap(async () => {
+  if (action === 'connect') await music.spotifyConnect(arg);
+  if (action === 'disconnect') music.spotifyDisconnect();
+  if (action === 'source') { cfg.music.source = arg === 'spotify' ? 'spotify' : 'ytmusic'; saveConfigFile(); }
+  return music.spotifyStatus();
+}));
+
 ipcMain.handle('search', async (_e, q) => wrap(async () => {
   let results = [];
   try { results = await searchDDG(q); } catch { /* tenta fallback */ }

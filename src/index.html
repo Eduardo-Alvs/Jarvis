@@ -94,10 +94,13 @@
           </div>
         </div>
         <form id="musicSearch" class="field-row">
-          <input id="musicQ" placeholder="Buscar uma música ou artista">
-          <button type="submit" data-where="spotify" class="btn"><img class="svc" data-svc="spotify" alt="">Spotify</button>
-          <button type="submit" data-where="youtube" class="btn"><img class="svc" data-svc="ytmusic" alt="">YouTube Music</button>
+          <input id="musicQ" placeholder="Buscar uma música ou artista" autocomplete="off" spellcheck="false">
+          <div class="seg" id="musicSrc">
+            <button type="button" data-src="ytmusic"><img class="svc" data-svc="ytmusic" alt="">YouTube Music</button>
+            <button type="button" data-src="spotify"><img class="svc" data-svc="spotify" alt="">Spotify</button>
+          </div>
         </form>
+        <div id="musicResults" class="m-results"></div>
       </section>
 
       <section class="tab" data-tab="chat">

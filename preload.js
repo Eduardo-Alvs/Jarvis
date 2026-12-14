@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('jarvis', {
 
   weather: () => ipcRenderer.invoke('weather'),
   search: (q) => ipcRenderer.invoke('search', q),
+  musicSearch: (q, source) => ipcRenderer.invoke('music:search', q, source),
+  musicPlay: (item) => ipcRenderer.invoke('music:play', item),
+  spotify: (action, arg) => ipcRenderer.invoke('music:spotify', action, arg),
   ai: (messages) => ipcRenderer.invoke('ai:chat', messages),
   aiJson: (messages) => ipcRenderer.invoke('ai:json', messages),
 
