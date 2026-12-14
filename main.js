@@ -124,7 +124,7 @@ function createIsland() {
   setInterval(() => {
     if (island.isDestroyed() || !island.isVisible()) return;
     island.setAlwaysOnTop(true, 'screen-saver');
-    island.moveTop();
+    if (!loginWins.size) island.moveTop(); // janela de login do Social aberta: deixa ela por cima
     keepPlaced();
   }, 2500);
   screen.on('display-metrics-changed', () => keepPlaced(true));
@@ -732,6 +732,7 @@ ipcMain.handle('apps:scan', async () => {
 // Ícones oficiais dos serviços (WhatsApp, Teams, Spotify, YouTube), em cache
 const SERVICES = {
   whatsapp: 'https://web.whatsapp.com/', teams: 'https://teams.microsoft.com/v2/',
+  tiktok: 'https://www.tiktok.com/', instagram: 'https://www.instagram.com/',
   spotify: 'https://open.spotify.com/', youtube: 'https://www.youtube.com/', ytmusic: 'https://music.youtube.com/',
   openrouter: 'https://openrouter.ai/', groq: 'https://groq.com/', gemini: 'https://gemini.google.com/',
   xai: 'https://grok.com/', ollama: 'https://ollama.com/', free: 'https://pollinations.ai/',
@@ -1038,8 +1039,9 @@ ipcMain.handle('phone:info', () => phoneInfo());
 ipcMain.handle('phone:reset', () => { cfg.phone.token = crypto.randomBytes(16).toString('hex'); cfg.phone.lastDevice = ''; saveConfigFile(); return phoneInfo(); });
 
 app.on('web-contents-created', (_e, wc) => {
-  wc.on('will-attach-webview', (_ev, prefs) => {
-    prefs.preload = path.join(__dirname, 'webview-preload.js');
+  wc.on('will-attach-webview', (_ev, prefs, params) => {
+    // o aviso de notificações só vale para WhatsApp e Teams
+    if (params.partition !== 'persist:social') prefs.preload = path.join(__dirname, 'webview-preload.js');
     prefs.contextIsolation = true;
     prefs.nodeIntegration = false;
     prefs.backgroundThrottling = false;
@@ -1060,10 +1062,21 @@ app.on('web-contents-created', (_e, wc) => {
         },
       };
     }
+    // Social: login (Google, Apple, Facebook…) abre numa janelinha do Jarvis, para a conta ficar salva aqui
+    if (isSocial(wc) && /^https:/.test(url)) {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, backgroundColor: '#000000', autoHideMenuBar: true, title: 'Entrar', icon: path.join(__dirname, 'build', 'icon.png') } };
+    }
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   wc.on('did-create-window', (win) => {
+    if (isSocial(wc)) {
+      loginWins.add(win);
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.focus();
+      win.on('closed', () => loginWins.delete(win));
+      return;
+    }
     if (chatService(wc) !== 'whatsapp') return;
     waCallWin = win;
     win.setAlwaysOnTop(false);
@@ -1072,6 +1085,10 @@ app.on('web-contents-created', (_e, wc) => {
   });
 });
 let waCallWin = null;
+const loginWins = new Set();
+function isSocial(wc) {
+  try { return wc.session === session.fromPartition('persist:social'); } catch { return false; }
+}
 function chatService(wc) {
   try {
     if (wc.session === session.fromPartition('persist:whatsapp')) return 'whatsapp';

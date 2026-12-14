@@ -15,6 +15,11 @@ const SYS = IS_WIN ? 'Windows' : 'sistema';
 const P = {
   home: '<path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M5.5 9.5V20h13V9.5"/>',
   music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  social: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M10 8.8v6.4l5.2-3.2z"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  auto: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M6 20h12"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   chat: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z"/>',
   notif: '<path d="M6 9a6 6 0 0 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   weather: '<path d="M8 3.5v1.2M3.5 8h1.2M4.8 4.8l.9.9M11.2 4.8l-.9.9"/><path d="M5.6 10.6A3 3 0 1 1 10.7 7"/><path d="M9 20h8a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8 13.6 3.2 3.2 0 0 0 9 20z"/>',
@@ -68,7 +73,7 @@ const paintIcons = (root = document) => $$('[data-icon]', root).forEach((el) => 
 const letter = (s) => esc((String(s || '?').trim()[0] || '?').toUpperCase());
 
 const TABS = [
-  ['home', 'Início'], ['music', 'Música'], ['chat', 'Chats'], ['notif', 'Notificações e celular'],
+  ['home', 'Início'], ['music', 'Música'], ['social', 'Social'], ['chat', 'Chats'], ['notif', 'Notificações e celular'],
   ['weather', 'Clima'], ['bot', 'Bot de IA'], ['bt', 'Bluetooth'], ['apps', 'Apps'], ['search', 'Pesquisa'], ['about', 'Sobre este PC'],
 ];
 
@@ -119,7 +124,7 @@ async function setMini(on) {
 }
 function sizeFor(s) {
   if (s === 'mini') return [46, 46];
-  if (s === 'expanded') return currentTab === 'chat' ? [1020, 680] : [840, 540];
+  if (s === 'expanded') return currentTab === 'chat' || currentTab === 'social' ? [1020, 680] : [840, 540];
   if (s === 'activity') return [activity?.reply ? 450 : 440, activity?.h || (activity?.reply ? 140 : 76)];
   if (s === 'music') return [390, 152];
   if (s === 'call') return [470, 52];
@@ -295,7 +300,9 @@ function showTab(id) {
   if (id === 'about') loadAbout();
   if (id === 'notif') loadPhone();
   if (id === 'bot') setTimeout(() => $('#botInput').focus(), 50);
-  if (state === 'expanded' && (prev === 'chat' || id === 'chat')) setState('expanded');
+  const big = (t) => t === 'chat' || t === 'social';
+  if (state === 'expanded' && big(prev) !== big(id)) setState('expanded');
+  if (id === 'social' && !swv[socialSvc]) selectSocial(socialSvc);
   placeChat();
 }
 $$('[data-go]').forEach((c) => c.addEventListener('click', (e) => { if (!e.target.closest('button')) showTab(c.dataset.go); }));
@@ -677,7 +684,122 @@ function selectChat(s) {
 $$('#chatSeg button').forEach((b) => b.addEventListener('click', () => selectChat(b.dataset.chatTab)));
 $('#chatReload').innerHTML = icon('refresh');
 $('#chatReload').addEventListener('click', () => wv[chatSvc].reload());
+// ---------------------------------------------------------------- social
+// Os sites oficiais, cada um na sua página; a conta fica salva (persist:social).
+const SOCIAL = {
+  tiktok: { url: 'https://www.tiktok.com/foryou', name: 'TikTok', bg: false, phone: true },
+  shorts: { url: 'https://www.youtube.com/shorts', name: 'Shorts', bg: false, phone: true },
+  youtube: { url: 'https://www.youtube.com/', name: 'YouTube', bg: true }, // vídeo normal pode seguir tocando como áudio
+  instagram: { url: 'https://www.instagram.com/reels/', name: 'Instagram', bg: false, phone: true, mobileUA: true },
+};
+// Versão de celular dos sites: vídeo em pé e rolagem infinita
+const MOBILE_UA = `Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${(navigator.userAgent.match(/Chrome\/(\d+)/) || [, '140'])[1]}.0.0.0 Mobile Safari/537.36`;
+// Rola para o vídeo seguinte/anterior em qualquer um dos três sites
+const SCROLL_JS = String.raw`((dir) => {
+  const vids = [...document.querySelectorAll('video')].filter((v) => v.getBoundingClientRect().height > 100);
+  const mid = innerHeight / 2;
+  const cur = vids.find((v) => { const r = v.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; }) || vids[0];
+  let el = cur;
+  while (el && el !== document.body) {
+    const st = getComputedStyle(el);
+    if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 20) { el.scrollBy({ top: dir * el.clientHeight, behavior: 'smooth' }); return 'el'; }
+    el = el.parentElement;
+  }
+  const key = dir > 0 ? 'ArrowDown' : 'ArrowUp';
+  document.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: dir > 0 ? 40 : 38, bubbles: true }));
+  window.scrollBy({ top: dir * innerHeight, behavior: 'smooth' });
+  return 'win';
+})`;
+// Rolar sozinho: quando o vídeo da vez termina (ou recomeça em loop), passa para o próximo
+const AUTO_JS = String.raw`((on) => {
+  window.__jAuto = on;
+  if (window.__jAutoT) return true;
+  window.__jAutoT = setInterval(() => {
+    if (!window.__jAuto) return;
+    const mid = innerHeight / 2;
+    const v = [...document.querySelectorAll('video')].find((x) => { const r = x.getBoundingClientRect(); return r.height > 100 && r.top <= mid && r.bottom >= mid; });
+    if (!v || !v.duration) return;
+    if (v.__jLast != null && v.currentTime + 0.6 < v.__jLast && v.__jLast > v.duration - 1.5) { v.__jLast = null; window.__jNext && window.__jNext(); return; }
+    if (v.ended) { v.__jLast = null; window.__jNext && window.__jNext(); return; }
+    v.__jLast = v.currentTime;
+  }, 400);
+  return true;
+})`;
+let shortAuto = localStorage.getItem('shortAuto') === '1';
+const swv = {};
+let socialSvc = localStorage.getItem('socialSvc') || 'tiktok', socialShown = false;
+const PAUSE_JS = `document.querySelectorAll('video, audio').forEach((v) => { try { v.pause(); } catch {} }); true`;
+function pauseSocial(k) { try { swv[k]?.executeJavaScript(PAUSE_JS); } catch { /* ainda carregando */ } }
+function selectSocial(k) {
+  if (!SOCIAL[k]) k = 'tiktok';
+  if (socialSvc !== k) pauseSocial(socialSvc);
+  socialSvc = k; localStorage.setItem('socialSvc', k);
+  $$('#socialSeg button').forEach((b) => b.classList.toggle('on', b.dataset.social === k));
+  if (!swv[k]) {
+    const el = document.createElement('webview');
+    el.setAttribute('partition', 'persist:social');
+    el.setAttribute('allowpopups', '');
+    el.dataset.social = k;
+    if (SOCIAL[k].phone) el.classList.add('phone');
+    if (SOCIAL[k].mobileUA) el.setAttribute('useragent', MOBILE_UA);
+    el.src = SOCIAL[k].url;
+    if (SOCIAL[k].phone) el.addEventListener('dom-ready', () => {
+      el.insertCSS('::-webkit-scrollbar { width: 0 !important; height: 0 !important; } html, body { scrollbar-width: none !important; }').catch(() => {});
+      el.executeJavaScript(`window.__jNext = () => ${SCROLL_JS}(1); ${AUTO_JS}(${shortAuto})`).catch(() => {});
+    });
+    $('#socialHost').append(el);
+    swv[k] = el;
+  }
+  Object.entries(swv).forEach(([n, el]) => el.classList.toggle('on', n === k));
+  $('#socialHost').classList.toggle('phone-mode', !!SOCIAL[k].phone);
+  $('#socialHint').textContent = k === 'instagram' ? 'Entre com sua conta uma vez; ela fica salva.' : k === 'tiktok' ? 'Role com a roda do mouse, as setas ou os botões ao lado.' : 'Entre com sua conta Google para ver suas inscrições.';
+  if (currentTab === 'social') setTimeout(() => swv[k]?.focus(), 50);
+}
+$$('#socialSeg button').forEach((b) => b.addEventListener('click', () => selectSocial(b.dataset.social)));
+$('#shortPrev').innerHTML = icon('up');
+$('#shortNext').innerHTML = icon('down');
+$('#shortAuto').innerHTML = icon('auto');
+const shortScroll = (dir) => swv[socialSvc]?.executeJavaScript(`${SCROLL_JS}(${dir})`).catch(() => {});
+$('#shortPrev').addEventListener('click', () => shortScroll(-1));
+$('#shortNext').addEventListener('click', () => shortScroll(1));
+function setShortAuto(on) {
+  shortAuto = on; localStorage.setItem('shortAuto', on ? '1' : '0');
+  $('#shortAuto').classList.toggle('on', on);
+  $('#shortAutoLbl').textContent = on ? 'Auto ligado' : 'Auto';
+  Object.entries(swv).forEach(([k, w]) => { if (SOCIAL[k].phone) w.executeJavaScript(`${AUTO_JS}(${on})`).catch(() => {}); });
+}
+$('#shortAuto').addEventListener('click', () => setShortAuto(!shortAuto));
+setShortAuto(shortAuto);
+// setas do teclado com o painel em foco também rolam
+document.addEventListener('keydown', (e) => {
+  if (currentTab !== 'social' || state !== 'expanded' || !SOCIAL[socialSvc]?.phone || /INPUT|TEXTAREA|WEBVIEW/.test(document.activeElement?.tagName)) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); shortScroll(1); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); shortScroll(-1); }
+});
+$('#socialBack').innerHTML = icon('back');
+$('#socialReload').innerHTML = icon('refresh');
+$('#socialExt').innerHTML = icon('external');
+$('#socialBack').addEventListener('click', () => { const w = swv[socialSvc]; if (w?.canGoBack()) w.goBack(); });
+$('#socialReload').addEventListener('click', () => swv[socialSvc]?.reload());
+$('#socialExt').addEventListener('click', () => { const w = swv[socialSvc]; if (w) { pauseSocial(socialSvc); jarvis.openExternal(w.getURL()); } });
+function placeSocial() {
+  const host = $('#socialHost');
+  const show = state === 'expanded' && currentTab === 'social';
+  host.classList.toggle('on', show);
+  // saiu da aba ou fechou o painel: Reels/TikTok/Shorts param; YouTube segue como áudio
+  if (socialShown && !show) Object.keys(swv).forEach((k) => { if (!SOCIAL[k].bg) pauseSocial(k); });
+  socialShown = show;
+  if (!show) return;
+  requestAnimationFrame(() => {
+    const slot = $('#socialSlot').getBoundingClientRect(), main = $('#main').getBoundingClientRect();
+    Object.assign(host.style, { left: slot.left - main.left + 'px', top: slot.top - main.top + 'px', width: slot.width + 'px', height: slot.height + 'px' });
+  });
+}
+new ResizeObserver(placeSocial).observe($('#socialSlot'));
+$$('#socialSeg button').forEach((b) => b.classList.toggle('on', b.dataset.social === socialSvc));
+
 function placeChat() {
+  placeSocial();
   const host = $('#chatHost');
   const show = state === 'expanded' && currentTab === 'chat';
   host.classList.toggle('on', show);

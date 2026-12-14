@@ -119,6 +119,22 @@
         <div id="musicResults" class="m-results"></div>
       </section>
 
+      <section class="tab" data-tab="social">
+        <div class="chat-bar">
+          <div class="seg" id="socialSeg">
+            <button data-social="tiktok"><img class="svc" data-svc="tiktok" alt="">TikTok</button>
+            <button data-social="shorts"><img class="svc" data-svc="youtube" alt="">Shorts</button>
+            <button data-social="youtube"><img class="svc" data-svc="youtube" alt="">YouTube</button>
+            <button data-social="instagram"><img class="svc" data-svc="instagram" alt="">Instagram</button>
+          </div>
+          <span class="hint" id="socialHint"></span>
+          <button class="btn ghost" id="socialBack" title="Voltar"></button>
+          <button class="btn ghost" id="socialReload" title="Recarregar"></button>
+          <button class="btn ghost" id="socialExt" title="Abrir no navegador"></button>
+        </div>
+        <div class="chat-slot" id="socialSlot"></div>
+      </section>
+
       <section class="tab" data-tab="chat">
         <div class="chat-bar">
           <div class="seg" id="chatSeg">
@@ -255,6 +271,16 @@
           </div>
         </form>
       </section>
+
+      <!-- TikTok, YouTube e Instagram: criados só quando abertos -->
+      <div id="socialHost">
+        <div class="phone-ctl" id="phoneCtl">
+          <button class="pbtn" id="shortPrev" title="Anterior (↑)"></button>
+          <button class="pbtn" id="shortNext" title="Próximo (↓)"></button>
+          <button class="pbtn auto" id="shortAuto" title="Rolar sozinho quando o vídeo acabar"></button>
+          <span class="pctl-label" id="shortAutoLbl">Auto</span>
+        </div>
+      </div>
 
       <!-- WhatsApp e Teams ficam vivos aqui (fora das abas) para não recarregar -->
       <div id="chatHost">

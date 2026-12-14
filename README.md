@@ -49,6 +49,9 @@ As mensagens do WhatsApp e do Teams chegam como um balão na ilha, com um campo 
 
 <img src="docs/resposta.png" alt="Resposta rápida a uma mensagem">
 
+### Social
+TikTok, YouTube Shorts, Reels do Instagram e YouTube dentro da ilha. Os vídeos curtos abrem numa tela de celular, com rolagem infinita: use a roda do mouse, as setas ou os botões ao lado, ou ligue o **Auto** para passar ao próximo vídeo quando o atual acabar. Entre na sua conta uma vez e ela fica salva.
+
 ### Ligações do Teams e do WhatsApp
 Quando alguém liga, a ilha mostra **Atender** e **Recusar**. Durante a chamada, ela vira o controle: microfone, câmera, compartilhar tela e desligar. Com o painel aberto, os mesmos botões ficam numa barra no topo.
 

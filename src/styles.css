@@ -270,7 +270,7 @@ select option { background: #111; }
 .home-music .m-ctrls svg.i.f { width: 16px; height: 16px; }
 
 /* chats */
-.tab[data-tab="chat"].on { display: flex; flex-direction: column; overflow: hidden; }
+.tab[data-tab="chat"].on, .tab[data-tab="social"].on { display: flex; flex-direction: column; overflow: hidden; }
 .chat-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .m-results { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
 .m-results:empty { display: none; }
@@ -298,6 +298,19 @@ select option { background: #111; }
 .seg .count:not(:empty) { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #2a0f0d; font-size: 10.5px; font-weight: 700; display: inline-grid; place-items: center; }
 .chat-bar .hint { flex: 1; color: var(--t3); font-size: 12px; }
 .chat-slot { flex: 1; min-height: 0; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+#socialHost { position: absolute; visibility: hidden; pointer-events: none; left: 0; top: 0; width: 900px; height: 600px; overflow: hidden; border-radius: 14px; background: #000; }
+#socialHost.on { visibility: visible; pointer-events: auto; }
+#socialHost webview { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
+#socialHost webview.on { visibility: inherit; }
+/* vídeos curtos: tela de celular no centro, rolagem infinita da versão mobile */
+#socialHost webview.phone { left: 50%; right: auto; width: 380px; transform: translateX(-50%); border-radius: 26px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 0 0 7px #0c0c0e, 0 0 0 8px var(--line); top: 8px; height: calc(100% - 16px); }
+.phone-ctl { position: absolute; top: 50%; left: calc(50% + 222px); transform: translateY(-50%); display: none; flex-direction: column; align-items: center; gap: 10px; }
+#socialHost.phone-mode .phone-ctl { display: flex; }
+.pbtn { width: 44px; height: 44px; border-radius: 22px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); display: grid; place-items: center; }
+.pbtn:hover { background: var(--s3); }
+.pbtn svg.i { width: 20px; height: 20px; }
+.pbtn.auto.on { background: var(--blue); color: #0d1b2a; }
+.pctl-label { font-size: 11px; color: var(--t3); margin-top: -4px; }
 #chatHost { position: absolute; visibility: hidden; pointer-events: none; left: 0; top: 0; width: 900px; height: 600px; overflow: hidden; border-radius: 14px; }
 #chatHost.on { visibility: visible; pointer-events: auto; }
 #chatHost webview { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
