@@ -125,20 +125,23 @@ function sizeFor(s) {
   if (s === 'call') return [470, 52];
   return [hasMusic() ? 360 : 270, 38];
 }
+let stateSeq = 0;
 async function setState(s) {
   const [w, h] = sizeFor(s);
   state = s;
+  const seq = ++stateSeq; // uma mudança mais nova cancela a anterior que ainda espera a janela
   clearTimeout(shrinkT);
   const gw = Math.max(w, winW), gh = Math.max(h, winH);
   const mode = s === 'mini' ? 'mini' : '';
   if (s === 'mini' || winMode === 'mini') { winW = w; winH = h; clearTimeout(shrinkT); winMode = mode; await jarvis.resize(w, h, mode); }
   else if (gw !== winW || gh !== winH) { winW = gw; winH = gh; await jarvis.resize(gw, gh); }
+  if (seq !== stateSeq) return;
   island.dataset.state = s;
   island.style.width = w + 'px';
   island.style.height = h + 'px';
   island.style.borderRadius = s === 'compact' ? '19px' : s === 'mini' ? '50%' : '';
   if (s === 'mini') renderMini();
-  if (s !== 'mini' && (w < winW || h < winH)) shrinkT = setTimeout(() => { winW = w; winH = h; jarvis.resize(w, h); }, 520);
+  if (s !== 'mini' && (w < winW || h < winH)) shrinkT = setTimeout(() => { if (seq !== stateSeq) return; winW = w; winH = h; jarvis.resize(w, h); }, 520);
   placeChat();
 }
 const baseState = () => (activity?.force ? 'activity' : mini ? 'mini' : activity ? 'activity' : inCall() ? 'call' : 'compact');
@@ -205,7 +208,8 @@ function islandClick(e) {
 }
 $('#miniBtn').addEventListener('click', () => setMini(!mini));
 jarvis.onMini((on) => setMini(on));
-jarvis.onBlur(() => { if (!listening && !(activity && activity.reply && $('.a-reply input')?.value)) collapse(); });
+jarvis.onBlur(() => {
+  if (document.activeElement?.tagName === 'WEBVIEW' && document.hasFocus()) return; if (!listening && !(activity && activity.reply && $('.a-reply input')?.value)) collapse(); });
 jarvis.onToggle((mode) => {
   if (state === 'expanded' && mode === 'toggle') return collapse();
   pinned = true; expand(); setTimeout(() => $('#cmd').focus(), 80);

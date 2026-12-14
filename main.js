@@ -131,7 +131,14 @@ function createIsland() {
   screen.on('display-removed', () => keepPlaced(true));
   island.loadFile(path.join(__dirname, 'src', 'index.html'));
   island.once('ready-to-show', () => { resizeIsland(220, 38); island.showInactive(); });
-  island.on('blur', () => island.webContents.send('island:blur'));
+  // Foco indo para o WhatsApp/Teams de dentro da ilha também dispara "blur" na janela:
+  // só avisa a ilha quando o foco saiu de verdade para outro programa.
+  island.on('blur', () => setTimeout(() => {
+    if (!island || island.isDestroyed() || island.isFocused()) return;
+    const fw = webContents.getFocusedWebContents();
+    if (fw && !fw.isDestroyed() && (fw === island.webContents || fw.hostWebContents === island.webContents)) return;
+    island.webContents.send('island:blur');
+  }, 80));
   if (process.env.JARVIS_DEBUG) {
     island.webContents.on('console-message', (e) => console.log('[ilha]', e.level, e.message, e.lineNumber || ''));
     island.webContents.on('did-finish-load', () => {
@@ -171,9 +178,8 @@ function resizeIsland(w, h, mode) {
   const W = Math.round(w + PAD * 2), H = Math.round(h + TOP + PAD);
   islandSize = [W, H];
   miniSized = mode === 'mini';
-  const grow = W > (island.getBounds().width || 0) + 2 || H > (island.getBounds().height || 0) + 2;
   island.setBounds(miniSized ? miniBounds(W, H) : { x: islandX(W), y: wa.y, width: W, height: H });
-  if (grow) repaint();
+  repaint(); // crescendo ou encolhendo: sem redesenho o Windows mostra o quadro antigo cortado
 }
 /** Janela transparente no Windows às vezes cresce mas continua desenhando no tamanho antigo
  *  (o painel aparece cortado). Um "empurrãozinho" no tamanho força o redesenho. */
@@ -188,6 +194,8 @@ function repaint() {
     island.setBounds(b);
     island.webContents.invalidate();
   }, 80);
+  // segunda passada: a animação de encolher termina ~0,5 s depois
+  setTimeout(() => { if (island && !island.isDestroyed() && !dragT) island.webContents.invalidate(); }, 650);
 }
 /** Se o Windows empurrar a ilha (ex.: ao voltar do navegador), devolve para o lugar. */
 function keepPlaced(force) {
