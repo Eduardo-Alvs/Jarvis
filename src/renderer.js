@@ -164,7 +164,7 @@ function islandClick(e) {
   if (state === 'expanded') return;
   pinned = true;
   if (state === 'music') return expand('music');
-  if (state === 'call') return openCall();
+  if (state === 'call') return expand();
   if (state === 'activity' && activity?.onClick) { const fn = activity.onClick; endActivity(); return fn(); }
   expand();
 }
