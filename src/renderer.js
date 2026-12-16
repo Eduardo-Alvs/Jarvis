@@ -1,4 +1,4 @@
-/* global jarvis, voice */
+/* global jarvis, voice, CATALOG, AI_SITES, SITES */
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,23 @@ const SYS = IS_WIN ? 'Windows' : 'sistema';
 const P = {
   home: '<path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M5.5 9.5V20h13V9.5"/>',
   music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
-  social: '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M10 8.8v6.4l5.2-3.2z"/>',
+  web: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.3-3.8-8.5s1.3-6.1 3.8-8.5z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7.5l8 6 8-6"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  market: '<path d="M4 4v16h16"/><path d="M7.5 15l4-4.5 3 2.5 5-6"/>',
+  pin: '<path d="M9 3.5h6l-.8 6 3.3 3.2v1.8h-11v-1.8L9.8 9.5z"/><path d="M12 14.5v6"/>',
+  maximize: '<path d="M4 9.5V5.5A1.5 1.5 0 0 1 5.5 4h4M14.5 4h4A1.5 1.5 0 0 1 20 5.5v4M20 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-4M9.5 20h-4A1.5 1.5 0 0 1 4 18.5v-4"/>',
+  unmaximize: '<path d="M9.5 4v4A1.5 1.5 0 0 1 8 9.5H4M20 9.5h-4A1.5 1.5 0 0 1 14.5 8V4M14.5 20v-4a1.5 1.5 0 0 1 1.5-1.5h4M4 14.5h4A1.5 1.5 0 0 1 9.5 16v4"/>',
+  hide: '<path d="M5 18.5h14"/>',
+  list: '<path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeOff: '<path d="M4 4l16 16M9.5 5.8A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.7 3.4M6.3 7.8A15.5 15.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4-.9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  edit: '<path d="M4 20l.9-4L16.2 4.7a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6L8 19.1z"/>',
+  forward: '<path d="M9 5l7 7-7 7"/>',
+  panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/>',
+  screen: '<rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="M8 21h8"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   auto: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M6 20h12"/>',
@@ -44,6 +60,12 @@ const P = {
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+  notes: '<path d="M6 3.5h11.5A1.5 1.5 0 0 1 19 5v14a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5z"/><path d="M8.5 3.5v17M12 8h4M12 11.5h4"/>',
+  vpn: '<path d="M12 3l7.5 3v6c0 4.6-3.2 7.8-7.5 9-4.3-1.2-7.5-4.4-7.5-9V6z"/><circle cx="12" cy="10.5" r="1.8"/><path d="M12 12.3v3.2"/>',
+  volume: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+  volumeOff: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  folder: '<path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4.2l2 2.5H19A1.5 1.5 0 0 1 20.5 9.5V17a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z"/>',
+  trash: '<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 10.5v5.5M13.5 10.5v5.5"/>',
   shield: '<path d="M12 3l7.5 3v6c0 4.6-3.2 7.8-7.5 9-4.3-1.2-7.5-4.4-7.5-9V6z"/><path d="M9 12l2 2 4-4"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   headphones: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
@@ -73,8 +95,8 @@ const paintIcons = (root = document) => $$('[data-icon]', root).forEach((el) => 
 const letter = (s) => esc((String(s || '?').trim()[0] || '?').toUpperCase());
 
 const TABS = [
-  ['home', 'Início'], ['music', 'Música'], ['social', 'Social'], ['chat', 'Chats'], ['notif', 'Notificações e celular'],
-  ['weather', 'Clima'], ['bot', 'Bot de IA'], ['bt', 'Bluetooth'], ['apps', 'Apps'], ['search', 'Pesquisa'], ['about', 'Sobre este PC'],
+  ['home', 'Início'], ['web', 'Navegador'], ['chat', 'Conversas'], ['mail', 'E-mail e agenda'], ['bot', 'IA: Claude, ChatGPT e outras'], ['notes', 'Notas: Keep e notebooks'], ['music', 'Música'],
+  ['market', 'Carteira e bolsa'], ['weather', 'Clima'], ['notif', 'Notificações e celular'], ['apps', 'Apps'], ['vpn', 'VPN'], ['bt', 'Bluetooth'], ['about', 'Sobre este PC'],
 ];
 
 // ---------------------------------------------------------------- estado
@@ -82,7 +104,13 @@ let cfg = null;
 let media = { none: true }, mediaAt = 0, artUrl = '';
 let weather = null;
 let notifs = [];
-let unread = { whatsapp: 0, teams: 0 };
+const unread = {}; // por conta
+let accts = [];
+const acct = (id) => accts.find((a) => a.id === id);
+const isWa = (id) => acct(id)?.svc === 'whatsapp';
+const isChat = (svcName) => CATALOG[svcName]?.group === 'chat';
+/** Conta de um aviso: a que recebeu ou, se veio do Windows, a primeira daquele serviço. */
+const acctFor = (n) => acct(n.acct)?.id || accts.find((a) => a.svc === n.source)?.id || '';
 let battery = null, bt = null;
 let botHistory = [];
 let apps = [];
@@ -110,6 +138,20 @@ function renderMini() {
   el.innerHTML = (art ? '' : BOT) + eq + dot;
   el.title = inCall() ? 'Em ligação · clique para abrir' : miniUnread ? `${miniUnread} notificação(ões) nova(s)` : 'Jarvis · clique para abrir, arraste para mover';
 }
+// ---- fixar, maximizar e minimizar totalmente
+let fixed = localStorage.getItem('fixed') === '1', maxed = localStorage.getItem('maxed') === '1', panelOpen = false, hiddenAll = false;
+function renderWinBtns() {
+  $('#pinBtn').innerHTML = icon('pin'); $('#pinBtn').classList.toggle('on', fixed);
+  $('#pinBtn').title = fixed ? 'Soltar: volta a fechar ao clicar fora' : 'Fixar: o painel fica aberto até você fechar';
+  $('#pinBtn').setAttribute('aria-pressed', fixed);
+  $('#maxBtn').innerHTML = icon(maxed ? 'unmaximize' : 'maximize'); $('#maxBtn').title = maxed ? 'Tamanho normal' : 'Maximizar';
+  $('#hideBtn').innerHTML = icon('hide'); $('#hideBtn').title = 'Minimizar totalmente (Ctrl+Alt+J traz de volta)';
+}
+$('#pinBtn').addEventListener('click', () => { fixed = !fixed; localStorage.setItem('fixed', fixed ? '1' : '0'); renderWinBtns(); });
+$('#maxBtn').addEventListener('click', () => { maxed = !maxed; localStorage.setItem('maxed', maxed ? '1' : '0'); renderWinBtns(); setState('expanded'); });
+$('#hideBtn').addEventListener('click', () => jarvis.hide());
+jarvis.onHidden(() => { hiddenAll = true; collapse(true); });
+jarvis.onRemeasure(() => { if (state === 'expanded') setState('expanded'); });
 function renderMiniBtn() {
   $('#miniBtn').innerHTML = icon(mini ? 'restore' : 'minimize');
   $('#miniBtn').title = mini ? 'Voltar para a barra' : 'Minimizar para bolinha';
@@ -118,13 +160,16 @@ async function setMini(on) {
   mini = !!on; miniUnread = 0;
   await jarvis.setMini(mini);
   renderMini(); renderMiniBtn();
-  pinned = false;
+  pinned = panelOpen = false;
   winW = winH = 0; // reposiciona na hora (barra no topo ou bolinha no canto)
   setState(baseState());
 }
 function sizeFor(s) {
   if (s === 'mini') return [46, 46];
-  if (s === 'expanded') return currentTab === 'chat' || currentTab === 'social' ? [1020, 680] : [840, 540];
+  if (s === 'expanded') {
+    const W = screen.availWidth - 28, H = screen.availHeight - 20; // o que cabe na tela
+    return maxed ? [W, H] : [Math.min(1100, W), Math.min(710, H)];
+  }
   if (s === 'activity') return [activity?.reply ? 450 : 440, activity?.h || (activity?.reply ? 140 : 76)];
   if (s === 'music') return [390, 152];
   if (s === 'call') return [470, 52];
@@ -149,11 +194,13 @@ async function setState(s) {
   if (s !== 'mini' && (w < winW || h < winH)) shrinkT = setTimeout(() => { if (seq !== stateSeq) return; winW = w; winH = h; jarvis.resize(w, h); }, 520);
   placeChat();
 }
-const baseState = () => (activity?.force ? 'activity' : mini ? 'mini' : activity ? 'activity' : inCall() ? 'call' : 'compact');
+const baseState = () => (activity?.force ? 'activity' : fixed && panelOpen ? 'expanded' : mini ? 'mini' : activity ? 'activity' : inCall() ? 'call' : 'compact');
 let winMode = '';
-function expand(tab) { if (tab) showTab(tab); if (state !== 'expanded') { if (state === 'mini') miniUnread = 0; setState('expanded'); } }
-function collapse() {
-  pinned = false;
+function expand(tab) { panelOpen = true; hiddenAll = false; if (tab) showTab(tab); if (state !== 'expanded') { if (state === 'mini') miniUnread = 0; setState('expanded'); } }
+/** Fixado, só fecha quando a pessoa manda (atalho, bolinha ou minimizar). */
+function collapse(force) {
+  if (fixed && panelOpen && force !== true) return;
+  pinned = panelOpen = false;
   if (state === 'expanded' || state === 'music') setState(baseState());
 }
 function showMusicBalloon(peekMs) {
@@ -216,13 +263,14 @@ jarvis.onMini((on) => setMini(on));
 jarvis.onBlur(() => {
   if (document.activeElement?.tagName === 'WEBVIEW' && document.hasFocus()) return; if (!listening && !(activity && activity.reply && $('.a-reply input')?.value)) collapse(); });
 jarvis.onToggle((mode) => {
-  if (state === 'expanded' && mode === 'toggle') return collapse();
+  if (state === 'expanded' && mode === 'toggle') return collapse(true);
   pinned = true; expand(); setTimeout(() => $('#cmd').focus(), 80);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { collapse(); if (state === 'activity') endActivity(); } });
 
 function showActivity(a, ms = 4500) {
   if (a.force) {
+    if (hiddenAll) jarvis.show(); // ligação chegando: aparece mesmo minimizado
     activity = a; renderActivity(); clearTimeout(activityT);
     if (ms) activityT = setTimeout(() => endActivity(), ms);
     return setState('activity');
@@ -241,6 +289,7 @@ function showActivity(a, ms = 4500) {
 }
 let queuedActivity = null;
 function endActivity() {
+  if (hiddenAll && activity?.force && !inCall()) jarvis.hide();
   if (queuedActivity) { const q = queuedActivity; queuedActivity = null; activity = null; return showActivity(q, q.reply ? 9000 : 5000); }
   activity = null;
   clearTimeout(activityT);
@@ -276,10 +325,10 @@ function renderActivity() {
       const text = inp.value.trim(); if (!text || a.sending) return;
       a.sending = true; inp.readOnly = true; f.classList.add('sending');
       $('button', f).innerHTML = '<span class="spin"></span>';
-      const r = await replyTo(a.source, a.chat, text);
+      const r = await replyTo(acctFor(a), a.chat, text);
       a.sending = false; a.typing = false;
       if (r.ok) showActivity({ glyph: 'check', app: a.app, title: 'Resposta enviada', body: `Para ${a.chat}` }, 1800);
-      else replyFailed(a.source, a.chat, r.reason, text);
+      else replyFailed(acctFor(a), a.chat, r.reason, text);
     });
   }
 }
@@ -289,8 +338,9 @@ $('#nav').innerHTML = TABS.map(([id, label]) => `<button data-tab="${id}" title=
   + `<div class="spacer"></div><button data-tab="settings" title="Ajustes">${icon('settings')}</button>`;
 $$('#nav button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(id) {
-  const prev = currentTab;
+  if (!$(`.tab[data-tab="${id}"]`)) id = 'home';
   currentTab = id;
+  island.dataset.tab = id;
   $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === id));
   const dot = $(`#nav [data-tab="${id}"] .dotb`); if (dot) dot.hidden = true;
@@ -299,17 +349,18 @@ function showTab(id) {
   if (id === 'settings') fillSettings();
   if (id === 'about') loadAbout();
   if (id === 'notif') loadPhone();
-  if (id === 'bot') setTimeout(() => $('#botInput').focus(), 50);
-  const big = (t) => t === 'chat' || t === 'social';
-  if (state === 'expanded' && big(prev) !== big(id)) setState('expanded');
-  if (id === 'social' && !swv[socialSvc]) selectSocial(socialSvc);
+  if (id === 'vpn') loadVpn();
+  if (id === 'home' || id === 'market') { loadMarket(); loadWallet(); }
+  if (id === 'home' || id === 'mail') loadAgenda();
+  onGuestTab(id);
   placeChat();
 }
 $$('[data-go]').forEach((c) => c.addEventListener('click', (e) => { if (!e.target.closest('button')) showTab(c.dataset.go); }));
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-find-music]')) { showTab('music'); $('#musicQ').focus(); }
   const o = e.target.closest('[data-open]'); if (o) jarvis.openExternal(o.dataset.open);
-  const m = e.target.closest('[data-media]'); if (m) jarvis.media(m.dataset.media);
-  const l = e.target.closest('a[data-url]'); if (l) { e.preventDefault(); jarvis.openExternal(l.dataset.url); }
+  const m = e.target.closest('[data-media]'); if (m) mediaCmd(m.dataset.media);
+  const l = e.target.closest('a[data-url]'); if (l) { e.preventDefault(); webOpen(l.dataset.url); }
   const c = e.target.closest('[data-call]'); if (c) callAction(c.dataset.call);
 });
 
@@ -323,7 +374,10 @@ async function loadServiceIcons() {
   $$('img[data-svc]').forEach((img) => { if (svc[img.dataset.svc]) img.src = svc[img.dataset.svc]; else img.remove(); });
   if (cfg) renderBotWho();
   setCallLogo();
-  renderNotifs();
+  renderNotifs(); renderSegs(); renderStart(); renderAiSeg(); renderInbox(); renderWallet(); renderNoteSeg(); renderWebTabs(); renderWebBar();
+  // logos que chegaram depois: redesenha o formulário, se ninguém começou a preencher
+  for (const g of GROUPS) { const f = $(`#${g}Form`); if (!$$('input', f).some((i) => i.value)) f.__key = null; }
+  renderForms();
 }
 
 // ---------------------------------------------------------------- relógio, bateria, status, compacto
@@ -360,14 +414,14 @@ function batteryHtml() {
 })();
 function renderStatus() {
   const btOn = bt?.devices?.some((d) => d.connected);
-  $('#status').innerHTML = (btOn ? `<span title="Bluetooth conectado">${icon('bt')}</span>` : '')
+  $('#status').innerHTML = (vpnOn() ? `<span class="vpn-on" title="VPN ligada: ${esc(vpnStates.filter((s) => s.state === 'connected').map((s) => s.name).join(', '))}">${icon('vpn')}</span>` : '') + (btOn ? `<span title="Bluetooth conectado">${icon('bt')}</span>` : '')
     + batteryHtml()
     + (weather ? `<span>${wxIcon(weather.current.weather_code, weather.current.is_day)}${Math.round(weather.current.temperature_2m)}°</span>` : '')
     + `<span class="clock">${hhmm()}</span>`;
 }
 let lastCompact = '';
 function renderCompact() {
-  const total = unread.whatsapp + unread.teams;
+  const total = accts.reduce((t, a) => t + (isChat(a.svc) ? unread[a.id] || 0 : 0), 0);
   let left, mid, right = '';
   if (hasMusic()) {
     left = media.appIcon ? `<img src="${media.appIcon}" alt="" title="${esc(media.appName || '')}">` : icon('music');
@@ -377,7 +431,7 @@ function renderCompact() {
     left = `<span class="time">${hhmm()}</span>`;
     mid = weather ? `<span style="display:inline-flex;align-items:center;gap:5px">${wxIcon(weather.current.weather_code, weather.current.is_day).replace('class="i"', 'class="i" style="width:14px;height:14px"')}${Math.round(weather.current.temperature_2m)}°</span>` : '';
   }
-  right += (bt?.devices?.some((d) => d.connected) ? icon('bt') : '') + (total ? `<span class="count-dot">${total}</span>` : '') + batteryHtml();
+  right += (vpnOn() ? `<span class="vpn-on" title="VPN ligada">${icon('vpn')}</span>` : '') + (bt?.devices?.some((d) => d.connected) ? icon('bt') : '') + (total ? `<span class="count-dot">${total}</span>` : '') + batteryHtml();
   const html = left + '|' + mid + '|' + right;
   if (html === lastCompact) return;
   lastCompact = html;
@@ -387,29 +441,47 @@ function renderCompact() {
 }
 
 // ---------------------------------------------------------------- música
+let extMedia = { none: true }, extAt = 0, extArt = '', inner = null, mediaKey = '', mediaArtSeen = '';
 jarvis.onMedia((m) => {
+  if (m.none || m.error || !m.title) extMedia = { none: true };
+  else { if (m.trackChanged) extArt = m.art ? `data:image/png;base64,${m.art}` : ''; extMedia = m; extAt = Date.now(); }
+  pickMedia();
+});
+/** O player de dentro do Jarvis tem prioridade; se ele está pausado e outro app toca, mostra o outro. */
+function pickMedia() {
+  const sameAsInner = inner && extMedia.title === inner.title;
+  const useInner = inner && (inner.status === 'Playing' || extMedia.none || sameAsInner || extMedia.status !== 'Playing');
+  if (useInner) applyMedia(inner, inner.art || '', Date.now()); else applyMedia(extMedia, extArt, extAt);
+}
+function applyMedia(m, art, at) {
   const had = hasMusic();
-  if (m.none || m.error || !m.title) media = { none: true };
-  else {
-    if (m.trackChanged) artUrl = m.art ? `data:image/png;base64,${m.art}` : '';
-    media = m; mediaAt = Date.now();
-    if (m.trackChanged && m.status === 'Playing' && state === 'compact' && !activity) showMusicBalloon(4500);
-  }
+  const key = m.none ? '' : `${m.title}|${m.artist}|${m.inner ? 'inner' : m.app}`, changed = key !== mediaKey;
+  mediaKey = key;
+  if (m.none) { media = { none: true }; artUrl = ''; } else { media = m; mediaAt = at; artUrl = art; }
+  if (changed && !m.none && m.status === 'Playing' && state === 'compact' && !activity) showMusicBalloon(4500);
   if (state === 'mini') renderMini();
   if (had !== hasMusic()) { if (state === 'compact') setState('compact'); if (state === 'music' && !hasMusic()) setState(baseState()); }
-  renderMusic();
-});
+  // a capa e o título só são redesenhados quando mudam; o resto é barato
+  const sig = key + media.status + artUrl.length + (media.appIcon ? 1 : 0);
+  if (sig !== mediaArtSeen) { mediaArtSeen = sig; renderMusic(); } else renderProgress();
+}
+function mediaCmd(cmd) {
+  if (media.inner && ['toggle', 'play', 'pause', 'next', 'prev'].includes(cmd)) return innerCmd(cmd);
+  jarvis.media(cmd);
+}
+jarvis.onMediaRemote(mediaCmd);
 function renderMusic() {
   const has = hasMusic();
   const art = artUrl ? `background-image:url('${artUrl}')` : '';
   $('#mArt').style.cssText = art; $('#mArt').innerHTML = artUrl ? '' : icon('music');
   $('#mTitle').textContent = has ? media.title : 'Nada tocando';
-  $('#mArtist').textContent = has ? (media.artist || media.album || '') : 'Abra o Spotify ou um vídeo no YouTube';
+  $('#mArtist').textContent = has ? (media.artist || media.album || '') : 'Busque uma música aqui embaixo e ela toca dentro do Jarvis';
   $('#mApp').innerHTML = has && media.appName ? `${media.appIcon ? `<img src="${media.appIcon}" alt="">` : ''}${esc(media.appName)}` : '';
   const play = media.status === 'Playing' ? 'pause' : 'play';
   $$('#mPlay, #mbPlay').forEach((b) => { b.innerHTML = icon(play); });
   $$('[data-media="prev"]').forEach((b) => { b.innerHTML = icon('prev'); });
   $$('[data-media="next"]').forEach((b) => { b.innerHTML = icon('next'); });
+  $('#playerBtn').hidden = !inner;
   $('#homeMusic').innerHTML = has ? `
     <div class="home-music">
       <div class="art med" style="${art}">${artUrl ? '' : icon('music')}</div>
@@ -419,7 +491,7 @@ function renderMusic() {
         <div class="m-artist">${esc(media.artist || '')}</div>
         <div class="m-ctrls"><button data-media="prev">${icon('prev')}</button><button data-media="toggle" class="play">${icon(play)}</button><button data-media="next">${icon('next')}</button></div>
       </div>
-    </div>` : '<h3>Música</h3><p class="muted">Nada tocando agora.</p>';
+    </div>` : `<div class="blank">${icon('music')}<p>Nada tocando.</p><button type="button" class="btn small" data-find-music>Buscar música</button></div>`;
   renderBalloon();
   renderProgress();
   renderCompact();
@@ -497,7 +569,7 @@ function renderSpotifyConnect(err) {
     <div class="field-row"><input id="spClientId" placeholder="Client ID" value="${esc(spStatus.clientId || '')}" spellcheck="false"><button type="button" class="btn primary" id="spConnect">Conectar</button></div>
     ${err ? `<div class="err">${esc(err)}</div>` : ''}
   </div>`;
-  $('#musicResults [data-ext]').addEventListener('click', (e) => { e.preventDefault(); jarvis.openExternal(e.target.dataset.ext); });
+  $('#musicResults [data-ext]').addEventListener('click', (e) => { e.preventDefault(); webOpen(e.target.dataset.ext); });
   $('#musicResults [data-copy]').addEventListener('click', (e) => { navigator.clipboard.writeText(e.target.dataset.copy); e.target.textContent = 'Copiado'; setTimeout(() => { e.target.textContent = e.target.dataset.copy; }, 1200); });
   $('#spConnect').addEventListener('click', async () => {
     const btn = $('#spConnect'); btn.disabled = true; btn.textContent = 'Aguardando login…';
@@ -530,11 +602,19 @@ async function runMusicSearch() {
 async function playMusicItem(i) {
   const m = musicItems[i]; if (!m) return;
   const row = $$('#musicResults .m-row')[i]; row?.classList.add('busy');
+  const fail = (msg) => { row?.classList.remove('busy'); showActivity({ glyph: 'music', app: 'Música', title: 'Não consegui tocar', body: msg }, 4000); };
   const r = await jarvis.musicPlay(m);
+  if (!r.ok) return fail(r.error);
+  let id = r.data.id, note = m.artist;
+  if (r.data.via === 'match') {
+    // Spotify fechado ou gratuito: mesma música no player de dentro
+    const y = await jarvis.musicSearch(`${m.title} ${m.artist}`, 'ytmusic');
+    id = y.ok && y.data[0]?.id; note = 'O Spotify não liberou; tocando pelo YouTube Music aqui dentro.';
+    if (!id) return fail('O Spotify não liberou e não achei essa música no YouTube Music.');
+  }
   row?.classList.remove('busy');
-  if (!r.ok) return showActivity({ glyph: 'music', app: 'Música', title: 'Não consegui tocar', body: r.error }, 4000);
-  const where = m.source === 'spotify' ? 'Spotify' : 'YouTube Music';
-  showActivity({ img: m.thumb, source: m.source === 'spotify' ? 'spotify' : 'ytmusic', app: where, title: m.title, body: r.data.free ? 'Aberta no Spotify. Conta gratuita: aperte play no app.' : m.artist }, 2500);
+  if (r.data.via !== 'spotify') playInner(id, m);
+  showActivity({ img: m.thumb, source: r.data.via === 'spotify' ? 'spotify' : 'ytmusic', app: r.data.via === 'spotify' ? 'Spotify' : 'YouTube Music', title: m.title, body: note }, 2500);
 }
 async function initMusicSearch() {
   const r = await jarvis.spotify('status'); if (r.ok) spStatus = r.data;
@@ -546,7 +626,7 @@ async function playSearch(q, where) {
   if (src === 'spotify' && !spStatus.connected) return jarvis.openExternal('spotify:search:' + encodeURIComponent(q));
   const r = await jarvis.musicSearch(q, src);
   if (r.ok && r.data.length) { musicItems = r.data; return playMusicItem(0); }
-  jarvis.openExternal(src === 'spotify' ? 'spotify:search:' + encodeURIComponent(q) : 'https://music.youtube.com/search?q=' + encodeURIComponent(q));
+  webOpen('https://music.youtube.com/search?q=' + encodeURIComponent(q));
 }
 
 // ---------------------------------------------------------------- clima
@@ -571,10 +651,12 @@ async function loadWeather(force) {
 function renderWeather() {
   if (!weather) return;
   const c = weather.current, d = weather.daily, h = weather.hourly;
+  const i0 = Math.max(0, h.time.findIndex((t) => new Date(t) > new Date()));
+  const soon = [0, 2, 4, 6, 8].map((k) => i0 + k).filter((i) => h.time[i]).map((i) => `<div><span>${new Date(h.time[i]).getHours()}h</span>${wxIcon(h.weather_code[i], h.is_day ? h.is_day[i] : new Date(h.time[i]).getHours() > 5 && new Date(h.time[i]).getHours() < 19)}<b>${Math.round(h.temperature_2m[i])}°</b></div>`).join('');
   $('#homeWeather').innerHTML = `<div class="wx-mini">
       <div class="line"><h3 style="margin:0">${esc(weather.place || 'Clima')}</h3><span class="wx-icon">${wxIcon(c.weather_code, c.is_day)}</span></div>
       <div class="temp">${Math.round(c.temperature_2m)}°</div>
-      <div class="muted">${wxDesc(c.weather_code)} · ${Math.round(d.temperature_2m_max[0])}° / ${Math.round(d.temperature_2m_min[0])}°</div></div>`;
+      <div class="muted">${wxDesc(c.weather_code)} · ${Math.round(d.temperature_2m_max[0])}° / ${Math.round(d.temperature_2m_min[0])}°</div><div class="wx-soon">${soon}</div></div>`;
   const now = Math.max(0, h.time.findIndex((t) => new Date(t) > new Date()) - 1);
   const hours = h.time.slice(now, now + 12).map((t, i) => `<div><span class="muted">${i === 0 ? 'Agora' : new Date(t).getHours() + 'h'}</span>${wxIcon(h.weather_code[now + i], 1)}<b>${Math.round(h.temperature_2m[now + i])}°</b><small>${h.precipitation_probability[now + i] ?? 0}%</small></div>`).join('');
   const days = d.time.map((t, i) => `<div><span>${i === 0 ? 'Hoje' : new Date(t + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</span>${wxIcon(d.weather_code[i])}
@@ -603,11 +685,11 @@ function onNotify(n) {
   notifs.unshift(n);
   notifs = notifs.slice(0, 100);
   renderNotifs();
-  if ((n.source === 'whatsapp' || n.source === 'teams') && !(currentTab === 'chat' && state === 'expanded')) $('#nav [data-tab="chat"] .dotb').hidden = false;
+  if (CATALOG[n.source] && !(currentTab === CATALOG[n.source].group && state === 'expanded')) { const d = $(`#nav [data-tab="${CATALOG[n.source].group}"] .dotb`); if (d) d.hidden = false; }
   if (cfg?.ntfy.dnd) return;
   if (state === 'expanded') { if (currentTab !== 'notif') $('#nav [data-tab="notif"] .dotb').hidden = false; return; }
   const onClick = n.file ? () => jarvis.openPath(n.file)
-    : (n.source === 'whatsapp' || n.source === 'teams') ? () => openChatApp(n.source, n.chat) : () => expand('notif');
+    : acctFor(n) ? () => openChatApp(acctFor(n), n.chat) : () => expand('notif');
   // não atropela uma resposta que está sendo digitada: mostra depois
   if (activity?.typing || activity?.sending) { queuedActivity = { ...n, reply: !!n.replyable, onClick }; return; }
   showActivity({ ...n, reply: !!n.replyable, onClick }, n.replyable ? 9000 : 5000);
@@ -619,7 +701,7 @@ const notifItem = (n, i) => `<div class="item" data-n="${i}">${iconBox(n, 'src')
   <time>${ago(n.time)}</time></div>`;
 function renderNotifs() {
   $('#notifList').innerHTML = notifs.length ? notifs.map(notifItem).join('') : '<div class="empty">Nada por aqui.</div>';
-  $('#homeNotif').innerHTML = notifs.length ? notifs.slice(0, 3).map((n) => `<div class="item">${iconBox(n, 'src')}<div class="txt"><div class="t1">${esc(n.title)}</div><div class="t2">${esc(n.body)}</div></div><time>${ago(n.time)}</time></div>`).join('') : '<div class="empty">Tudo em dia.</div>';
+  $('#homeNotif').innerHTML = notifs.length ? notifs.slice(0, 6).map((n) => `<div class="item">${iconBox(n, 'src')}<div class="txt"><div class="t1">${esc(n.title)}</div><div class="t2">${esc(n.body)}</div></div><time>${ago(n.time)}</time></div>`).join('') : `<div class="blank">${icon('check')}<p>Tudo em dia. Mensagens e avisos aparecem aqui.</p></div>`;
 }
 $('#notifList').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -627,8 +709,8 @@ $('#notifList').addEventListener('submit', async (e) => {
   const n = notifs[+f.dataset.reply]; const inp = $('input', f); const text = inp.value.trim();
   if (!n || !text) return;
   inp.disabled = true;
-  const r = await replyTo(n.source, n.chat, text);
-  if (r.ok) { inp.value = ''; inp.placeholder = 'Enviado'; } else replyFailed(n.source, n.chat, r.reason, text);
+  const r = await replyTo(acctFor(n), n.chat, text);
+  if (r.ok) { inp.value = ''; inp.placeholder = 'Enviado'; } else replyFailed(acctFor(n), n.chat, r.reason, text);
   inp.disabled = false;
 });
 $('#notifList').addEventListener('click', (e) => {
@@ -636,7 +718,7 @@ $('#notifList').addEventListener('click', (e) => {
   const it = e.target.closest('[data-n]'); if (!it) return;
   const n = notifs[+it.dataset.n];
   if (n?.file) jarvis.openPath(n.file);
-  else if (n && (n.source === 'whatsapp' || n.source === 'teams')) openChat(n.source, n.chat);
+  else if (n && acctFor(n)) openChat(acctFor(n), n.chat);
 });
 $('#clearNotifs').addEventListener('click', () => { notifs = []; renderNotifs(); });
 $('#dnd').addEventListener('change', async (e) => { cfg = await jarvis.saveConfig({ ntfy: { dnd: e.target.checked } }); });
@@ -669,168 +751,6 @@ $('#pairReset').addEventListener('click', () => loadPhone(true));
 jarvis.onPhoneHello((name) => {
   setPaired(name);
   if (state !== 'expanded') showActivity({ glyph: 'phone', app: 'Celular', title: `${name} conectado`, body: 'Controle remoto pronto no navegador do celular.' }, 4000);
-});
-
-// ---------------------------------------------------------------- chats dentro da ilha
-const wv = { whatsapp: $('#chatHost webview[data-svc="whatsapp"]'), teams: $('#chatHost webview[data-svc="teams"]') };
-let chatSvc = 'whatsapp';
-const wvReady = { whatsapp: false, teams: false };
-function selectChat(s) {
-  chatSvc = s;
-  $$('#chatSeg button').forEach((b) => b.classList.toggle('on', b.dataset.chatTab === s));
-  Object.entries(wv).forEach(([k, el]) => el.classList.toggle('on', k === s));
-  $('#chatHint').textContent = s === 'whatsapp' ? 'Primeira vez: no celular, WhatsApp › Aparelhos conectados › Conectar, e leia o código aqui.' : 'Entre com sua conta Microsoft uma vez.';
-}
-$$('#chatSeg button').forEach((b) => b.addEventListener('click', () => selectChat(b.dataset.chatTab)));
-$('#chatReload').innerHTML = icon('refresh');
-$('#chatReload').addEventListener('click', () => wv[chatSvc].reload());
-// ---------------------------------------------------------------- social
-// Os sites oficiais, cada um na sua página; a conta fica salva (persist:social).
-const SOCIAL = {
-  tiktok: { url: 'https://www.tiktok.com/foryou', name: 'TikTok', bg: false, phone: true },
-  shorts: { url: 'https://www.youtube.com/shorts', name: 'Shorts', bg: false, phone: true },
-  youtube: { url: 'https://www.youtube.com/', name: 'YouTube', bg: true }, // vídeo normal pode seguir tocando como áudio
-  instagram: { url: 'https://www.instagram.com/reels/', name: 'Instagram', bg: false, phone: true, mobileUA: true },
-  x: { url: 'https://x.com/home', name: 'X', bg: false },
-};
-// Versão de celular dos sites: vídeo em pé e rolagem infinita
-const MOBILE_UA = `Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${(navigator.userAgent.match(/Chrome\/(\d+)/) || [, '140'])[1]}.0.0.0 Mobile Safari/537.36`;
-// Rola para o vídeo seguinte/anterior em qualquer um dos três sites
-const SCROLL_JS = String.raw`((dir) => {
-  const vids = [...document.querySelectorAll('video')].filter((v) => v.getBoundingClientRect().height > 100);
-  const mid = innerHeight / 2;
-  const cur = vids.find((v) => { const r = v.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; }) || vids[0];
-  let el = cur;
-  while (el && el !== document.body) {
-    const st = getComputedStyle(el);
-    if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 20) { el.scrollBy({ top: dir * el.clientHeight, behavior: 'smooth' }); return 'el'; }
-    el = el.parentElement;
-  }
-  const key = dir > 0 ? 'ArrowDown' : 'ArrowUp';
-  document.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: dir > 0 ? 40 : 38, bubbles: true }));
-  window.scrollBy({ top: dir * innerHeight, behavior: 'smooth' });
-  return 'win';
-})`;
-// Rolar sozinho: quando o vídeo da vez termina (ou recomeça em loop), passa para o próximo
-const AUTO_JS = String.raw`((on) => {
-  window.__jAuto = on;
-  if (window.__jAutoT) return true;
-  window.__jAutoT = setInterval(() => {
-    if (!window.__jAuto) return;
-    const mid = innerHeight / 2;
-    const v = [...document.querySelectorAll('video')].find((x) => { const r = x.getBoundingClientRect(); return r.height > 100 && r.top <= mid && r.bottom >= mid; });
-    if (!v || !v.duration) return;
-    if (v.__jLast != null && v.currentTime + 0.6 < v.__jLast && v.__jLast > v.duration - 1.5) { v.__jLast = null; window.__jNext && window.__jNext(); return; }
-    if (v.ended) { v.__jLast = null; window.__jNext && window.__jNext(); return; }
-    v.__jLast = v.currentTime;
-  }, 400);
-  return true;
-})`;
-let shortAuto = localStorage.getItem('shortAuto') === '1';
-const swv = {};
-let socialSvc = localStorage.getItem('socialSvc') || 'tiktok', socialShown = false;
-const PAUSE_JS = `document.querySelectorAll('video, audio').forEach((v) => { try { v.pause(); } catch {} }); true`;
-function pauseSocial(k) { try { swv[k]?.executeJavaScript(PAUSE_JS); } catch { /* ainda carregando */ } }
-function selectSocial(k) {
-  if (!SOCIAL[k]) k = 'tiktok';
-  if (socialSvc !== k) pauseSocial(socialSvc);
-  socialSvc = k; localStorage.setItem('socialSvc', k);
-  $$('#socialSeg button').forEach((b) => b.classList.toggle('on', b.dataset.social === k));
-  if (!swv[k]) {
-    const el = document.createElement('webview');
-    el.setAttribute('partition', 'persist:social');
-    el.setAttribute('allowpopups', '');
-    el.dataset.social = k;
-    if (SOCIAL[k].phone) el.classList.add('phone');
-    if (SOCIAL[k].mobileUA) el.setAttribute('useragent', MOBILE_UA);
-    el.src = SOCIAL[k].url;
-    el.addEventListener('dom-ready', () => el.insertCSS(SOCIAL[k].phone
-      ? '::-webkit-scrollbar { width: 0 !important; height: 0 !important; } html, body { scrollbar-width: none !important; }'
-      : '::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-thumb { background: rgba(128,128,128,.35); border-radius: 4px; } ::-webkit-scrollbar-track { background: transparent; }').catch(() => {}));
-    if (SOCIAL[k].phone) el.addEventListener('dom-ready', () => {
-      el.executeJavaScript(`window.__jNext = () => ${SCROLL_JS}(1); ${AUTO_JS}(${shortAuto})`).catch(() => {});
-    });
-    $('#socialHost').append(el);
-    swv[k] = el;
-  }
-  Object.entries(swv).forEach(([n, el]) => el.classList.toggle('on', n === k));
-  $('#socialHost').classList.toggle('phone-mode', !!SOCIAL[k].phone);
-  $('#socialHint').textContent = k === 'instagram' || k === 'x' ? 'Entre com sua conta uma vez; ela fica salva.' : k === 'tiktok' ? 'Role com a roda do mouse, as setas ou os botões ao lado.' : 'Entre com sua conta Google para ver suas inscrições.';
-  if (currentTab === 'social') setTimeout(() => swv[k]?.focus(), 50);
-}
-$$('#socialSeg button').forEach((b) => b.addEventListener('click', () => selectSocial(b.dataset.social)));
-$('#shortPrev').innerHTML = icon('up');
-$('#shortNext').innerHTML = icon('down');
-$('#shortAuto').innerHTML = icon('auto');
-const shortScroll = (dir) => swv[socialSvc]?.executeJavaScript(`${SCROLL_JS}(${dir})`).catch(() => {});
-$('#shortPrev').addEventListener('click', () => shortScroll(-1));
-$('#shortNext').addEventListener('click', () => shortScroll(1));
-function setShortAuto(on) {
-  shortAuto = on; localStorage.setItem('shortAuto', on ? '1' : '0');
-  $('#shortAuto').classList.toggle('on', on);
-  $('#shortAutoLbl').textContent = on ? 'Auto ligado' : 'Auto';
-  Object.entries(swv).forEach(([k, w]) => { if (SOCIAL[k].phone) w.executeJavaScript(`${AUTO_JS}(${on})`).catch(() => {}); });
-}
-$('#shortAuto').addEventListener('click', () => setShortAuto(!shortAuto));
-setShortAuto(shortAuto);
-// setas do teclado com o painel em foco também rolam
-document.addEventListener('keydown', (e) => {
-  if (currentTab !== 'social' || state !== 'expanded' || !SOCIAL[socialSvc]?.phone || /INPUT|TEXTAREA|WEBVIEW/.test(document.activeElement?.tagName)) return;
-  if (e.key === 'ArrowDown') { e.preventDefault(); shortScroll(1); }
-  if (e.key === 'ArrowUp') { e.preventDefault(); shortScroll(-1); }
-});
-$('#socialBack').innerHTML = icon('back');
-$('#socialReload').innerHTML = icon('refresh');
-$('#socialExt').innerHTML = icon('external');
-$('#socialBack').addEventListener('click', () => { const w = swv[socialSvc]; if (w?.canGoBack()) w.goBack(); });
-$('#socialReload').addEventListener('click', () => swv[socialSvc]?.reload());
-$('#socialExt').addEventListener('click', () => { const w = swv[socialSvc]; if (w) { pauseSocial(socialSvc); jarvis.openExternal(w.getURL()); } });
-function placeSocial() {
-  const host = $('#socialHost');
-  const show = state === 'expanded' && currentTab === 'social';
-  host.classList.toggle('on', show);
-  // saiu da aba ou fechou o painel: Reels/TikTok/Shorts param; YouTube segue como áudio
-  if (socialShown && !show) Object.keys(swv).forEach((k) => { if (!SOCIAL[k].bg) pauseSocial(k); });
-  socialShown = show;
-  if (!show) return;
-  requestAnimationFrame(() => {
-    const slot = $('#socialSlot').getBoundingClientRect(), main = $('#main').getBoundingClientRect();
-    Object.assign(host.style, { left: slot.left - main.left + 'px', top: slot.top - main.top + 'px', width: slot.width + 'px', height: slot.height + 'px' });
-  });
-}
-new ResizeObserver(placeSocial).observe($('#socialSlot'));
-$$('#socialSeg button').forEach((b) => b.classList.toggle('on', b.dataset.social === socialSvc));
-
-function placeChat() {
-  placeSocial();
-  const host = $('#chatHost');
-  const show = state === 'expanded' && currentTab === 'chat';
-  host.classList.toggle('on', show);
-  if (!show) return;
-  requestAnimationFrame(() => {
-    const slot = $('#chatSlot').getBoundingClientRect(), main = $('#main').getBoundingClientRect();
-    Object.assign(host.style, { left: slot.left - main.left + 'px', top: slot.top - main.top + 'px', width: slot.width + 'px', height: slot.height + 'px' });
-  });
-}
-new ResizeObserver(placeChat).observe($('#chatSlot'));
-Object.entries(wv).forEach(([k, el]) => {
-  el.addEventListener('dom-ready', () => { wvReady[k] = true; setTimeout(probeLogged, 4000); });
-  el.addEventListener('page-title-updated', (e) => {
-    const m = e.title.match(/\((\d+)\)/);
-    unread[k] = m ? +m[1] : 0;
-    $('#unreadWa').textContent = unread.whatsapp || ''; $('#unreadTeams').textContent = unread.teams || '';
-    renderCompact();
-  });
-});
-function openChat(service, chatName) {
-  pinned = true;
-  selectChat(service === 'teams' ? 'teams' : 'whatsapp');
-  expand('chat');
-  if (chatName) setTimeout(() => openConversation(service, chatName), 400);
-}
-jarvis.onChatOpen(({ service, url }) => {
-  openChat(service);
-  if (url) wv[service === 'teams' ? 'teams' : 'whatsapp'].loadURL(url);
 });
 
 // Automação mínima das páginas oficiais: abrir a conversa e enviar a resposta
@@ -915,46 +835,38 @@ async function runIn(service, fnSrc, arg, ms = 10000) {
   catch { return 'error'; } finally { clearTimeout(t); }
 }
 // Sabe, sem travar, se o WhatsApp/Teams de dentro do Jarvis está conectado
-const wvLogged = { whatsapp: false, teams: false };
+const wvLogged = {};
 const LOGGED_PROBE = {
   whatsapp: `() => !!document.querySelector('#pane-side')`,
   teams: `() => !!document.querySelector('[data-tid="chat-list-item"], [role="treeitem"], [data-tid="app-bar"], #app-bar')`,
 };
 async function probeLogged(only) {
-  await Promise.all((only ? [only] : ['whatsapp', 'teams']).map(async (k) => { wvLogged[k] = (await runIn(k, LOGGED_PROBE[k], null, 1200)) === true; }));
+  await Promise.all(accts.filter((a) => LOGGED_PROBE[a.svc] && wv[a.id] && (!only || a.id === only)).map(async (a) => { wvLogged[a.id] = (await runIn(a.id, LOGGED_PROBE[a.svc], null, 1200)) === true; }));
 }
-setInterval(probeLogged, 15000);
-/** Abre o app de verdade (WhatsApp Desktop / Teams) quando o de dentro do Jarvis não está conectado. */
-function openChatApp(service, chatName) {
-  if (wvLogged[service === 'teams' ? 'teams' : 'whatsapp']) return openChat(service, chatName);
-  collapse();
-  jarvis.openExternal(service === 'teams' ? 'msteams:' : 'whatsapp:');
-}
-async function openConversation(service, name) {
-  const s = service === 'teams' ? 'teams' : 'whatsapp';
-  return runIn(s, s === 'teams' ? TEAMS_OPEN : WA_OPEN, name);
-}
+setInterval(() => probeLogged(), 15000);
+/** Sempre a versão web, dentro do Jarvis. Se ainda não entrou na conta, aparece o login ali mesmo. */
+const openChatApp = (id, chatName) => openChat(id, chatName);
+const openConversation = (id, name) => runIn(id, isWa(id) ? WA_OPEN : TEAMS_OPEN, name);
 /** Responde sem abrir nada na tela: abre a conversa por baixo e envia. */
-async function replyTo(service, chatName, text) {
-  const s = service === 'teams' ? 'teams' : 'whatsapp';
+async function replyTo(id, chatName, text) {
   if (!chatName) return { ok: false, reason: 'notfound' };
-  if (!wvLogged[s]) await probeLogged(s);
-  if (!wvLogged[s]) return { ok: false, reason: 'nologin' };
-  const opened = await openConversation(s, chatName);
-  if (opened !== 'ok') { console.warn('[resposta]', s, chatName, opened); return { ok: false, reason: String(opened).split(':')[0] }; }
-  const sent = await runIn(s, s === 'teams' ? TEAMS_SEND : WA_SEND, text);
+  if (!wvLogged[id]) await probeLogged(id);
+  if (!wvLogged[id]) return { ok: false, reason: 'nologin' };
+  const opened = await openConversation(id, chatName);
+  if (opened !== 'ok') { console.warn('[resposta]', id, opened); return { ok: false, reason: String(opened).split(':')[0] }; }
+  const sent = await runIn(id, isWa(id) ? WA_SEND : TEAMS_SEND, text);
   return { ok: sent === 'ok' || sent === 'enter', reason: sent };
 }
 /** Explica por que não deu para responder, sem abrir nada sozinho. */
-function replyFailed(service, chatName, reason, text) {
-  const name = service === 'teams' ? 'Teams' : 'WhatsApp';
+function replyFailed(id, chatName, reason, text) {
+  const service = acct(id)?.svc, name = acct(id)?.name || 'app';
   const notConnected = reason === 'nologin' || reason === 'notready';
   showActivity({
     source: service, app: name,
     title: notConnected ? `Para responder por aqui, conecte o ${name} no Jarvis` : reason === 'timeout' ? `O ${name} demorou para responder` : `Não achei a conversa “${chatName}”`,
     body: (notConnected ? (service === 'teams' ? 'Clique para entrar com sua conta (só uma vez).' : 'Clique e leia o QR com o celular (só uma vez).')
       : 'Clique para abrir a conversa.') + (text ? ' Sua resposta foi copiada.' : ''),
-    onClick: () => { openChat(service, notConnected ? null : chatName); },
+    onClick: () => { openChat(id, notConnected ? null : chatName); },
   }, 9000);
   if (text) navigator.clipboard?.writeText(text).catch(() => {});
 }
@@ -992,24 +904,27 @@ const TEAMS_ACT = `(a) => {
   return true;
 }`;
 async function probeCall() {
-  if (wvReady.teams) {
+  const teams = accts.filter((a) => a.svc === 'teams' && wvReady[a.id]);
+  if (teams.length) {
     let s = { inCall: false };
-    try { s = await wv.teams.executeJavaScript(TEAMS_PROBE); } catch { /* página trocando */ }
+    for (const a of teams) {
+      try { const r = await wv[a.id].executeJavaScript(TEAMS_PROBE); if (r.inCall || r.incoming) { s = { ...r, acct: a.id }; if (r.inCall) break; } } catch { /* página trocando */ }
+    }
     const was = call.inCall;
     if (s.inCall) call = { ...s, source: 'jarvis', since: was ? call.since : Date.now() };
     else call = { inCall: false };
     if (was !== call.inCall) onCallChange();
-    setIncoming('teams-jarvis', s.incoming ? { service: 'teams', caller: s.caller } : null);
+    setIncoming('teams-jarvis', s.incoming && !s.inCall ? { service: 'teams', caller: s.caller, acct: s.acct } : null);
   }
   // WhatsApp (dentro do Jarvis): ligação em andamento ou chegando
-  if (wvReady.whatsapp && (wvLogged.whatsapp || waCall.inCall)) {
+  if (waCall.inCall || accts.some((a) => a.svc === 'whatsapp' && wvReady[a.id] && wvLogged[a.id])) {
     const r = await jarvis.waCall('state');
     const was = waCall.inCall;
-    if (r.inCall) waCall = { ...waCall, inCall: true, service: 'whatsapp', muted: r.muted, video: r.video, canShare: r.canShare,
+    if (r.inCall) waCall = { ...waCall, inCall: true, service: 'whatsapp', acct: r.acct, muted: r.muted, video: r.video, canShare: r.canShare,
       title: r.title && !/^whatsapp$/i.test(r.title) ? r.title : waCall.title || 'Ligação no WhatsApp', since: was ? waCall.since : Date.now(), window: r.window };
     else waCall = { inCall: false };
     if (was !== waCall.inCall) onCallChange(); else if (waCall.inCall) renderCall();
-    setIncoming('whatsapp', r.incoming && !r.inCall ? { service: 'whatsapp', caller: r.title && !/^whatsapp$/i.test(r.title) ? r.title : '' } : null);
+    setIncoming('whatsapp', r.incoming && !r.inCall ? { service: 'whatsapp', acct: r.acct, caller: r.title && !/^whatsapp$/i.test(r.title) ? r.title : '' } : null);
   }
   setTimeout(probeCall, inCall() || incoming ? 1200 : 2500);
 }
@@ -1025,7 +940,7 @@ function setIncoming(key, inc) {
   if (!cur) { if (incoming) { incoming = null; if (activity?.incoming) endActivity(); } return; }
   const [k, v] = cur;
   incoming = { ...v, key: k };
-  const app = v.service === 'whatsapp' ? 'WhatsApp' : 'Teams';
+  const app = acct(v.acct)?.name || (v.service === 'whatsapp' ? 'WhatsApp' : 'Teams');
   showActivity({
     source: v.service, app, incoming: true, force: true,
     title: v.caller ? `${v.caller} está ligando` : `Ligação no ${app}`, body: 'Chamada recebida',
@@ -1033,15 +948,16 @@ function setIncoming(key, inc) {
       { label: 'Recusar', cls: 'decline', icon: 'hang', fn: () => answerCall('decline') },
       { label: 'Atender', cls: 'accept', icon: 'pickup', fn: () => answerCall('accept') },
     ],
-    onClick: () => { if (incoming?.key === 'whatsapp') openChat('whatsapp'); else if (incoming?.key === 'teams-jarvis') openChat('teams'); else jarvis.callExternal('focus'); },
+    onClick: () => { if (incoming?.acct) openChat(incoming.acct); else jarvis.callExternal('focus'); },
   }, 0);
 }
 async function answerCall(act) {
   const inc = incoming; if (!inc) return;
   let ok = false;
   if (inc.key === 'whatsapp') ok = !!(await jarvis.waCall(act)).ok;
-  else if (inc.key === 'teams-jarvis') ok = (await runIn('teams', TEAMS_ACT, act)) === true;
+  else if (inc.key === 'teams-jarvis') ok = (await runIn(inc.acct, TEAMS_ACT, act)) === true;
   else ok = !!(await jarvis.callExternal(act)).ok;
+  if (act === 'accept' && hiddenAll) hiddenAll = false; // atendeu: os controles da ligação ficam na tela
   incomingFrom[inc.key] = null; incoming = null; endActivity();
   if (!ok) showActivity({ glyph: 'warn', title: `Não consegui ${act === 'accept' ? 'atender' : 'recusar'}`, body: 'Atenda pela janela do app.' }, 4000);
   setTimeout(probeCall, 600);
@@ -1088,9 +1004,10 @@ async function callAction(a) {
     return;
   }
   if (call.inCall) {
-    await runIn('teams', TEAMS_ACT, a);
-    if (a === 'share') openChat('teams'); // a escolha da tela acontece na própria página
-    setTimeout(async () => { try { const s = await wv.teams.executeJavaScript(TEAMS_PROBE); if (s.inCall) { call = { ...call, ...s }; renderCall(); } } catch { /* ignore */ } }, 500);
+    const id = call.acct;
+    await runIn(id, TEAMS_ACT, a);
+    if (a === 'share') openChat(id); // a escolha da tela acontece na própria página
+    setTimeout(async () => { try { const s = await wv[id].executeJavaScript(TEAMS_PROBE); if (s.inCall) { call = { ...call, ...s }; renderCall(); } } catch { /* ignore */ } }, 500);
   } else if (extCall.inCall) {
     // resposta imediata na tela; o estado real do Teams chega logo depois e corrige se precisar
     const before = { ...extCall };
@@ -1105,8 +1022,8 @@ async function callAction(a) {
   }
 }
 function openCall() {
-  if (call.inCall) openChat('teams');
-  else if (waCall.inCall) { if (waCall.window) jarvis.waCall('focus'); else openChat('whatsapp'); }
+  if (call.inCall) openChat(call.acct);
+  else if (waCall.inCall) { if (waCall.window) jarvis.waCall('focus'); else openChat(waCall.acct || 'whatsapp'); }
   else if (extCall.inCall) jarvis.callExternal('focus');
 }
 $('#callApp').addEventListener('click', openCall);
@@ -1163,7 +1080,7 @@ function appTile(a) {
 }
 function renderApps() {
   $('#appTiles').innerHTML = apps.length ? apps.map(appTile).join('') : '<div class="empty">Nenhum app ainda. Use “Importar atalhos” para trazer os da área de trabalho.</div>';
-  $('#homeApps').innerHTML = apps.length ? apps.slice(0, 8).map(appTile).join('') : '<div class="empty">Importe seus atalhos na aba Apps.</div>';
+  $('#homeApps').innerHTML = apps.length ? apps.slice(0, 10).map(appTile).join('') : '<div class="empty">Importe seus atalhos na aba Apps.</div>';
 }
 jarvis.onAppsChanged((list) => { apps = list; renderApps(); });
 document.addEventListener('click', async (e) => {
@@ -1219,46 +1136,12 @@ $('#importAdd').addEventListener('click', async () => {
   renderApps();
 });
 
-// arrastar e soltar: apps, arquivos, links e link de reunião do Teams
-let dragDepth = 0;
-document.addEventListener('dragenter', (e) => {
-  e.preventDefault();
-  if (dragDepth++ === 0) { island.classList.add('dragging'); if (state !== 'expanded') { pinned = true; expand('apps'); } }
-});
-document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; island.classList.remove('dragging'); } });
-document.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  $$('.tile.drop-target').forEach((t) => t.classList.remove('drop-target'));
-  const tile = e.target.closest('[data-app]');
-  if (tile) tile.classList.add('drop-target');
-  island.classList.toggle('dragging', !tile);
-});
-document.addEventListener('drop', async (e) => {
-  e.preventDefault();
-  dragDepth = 0; island.classList.remove('dragging');
-  $$('.tile.drop-target').forEach((t) => t.classList.remove('drop-target'));
-  const files = [...e.dataTransfer.files].map((f) => jarvis.pathForFile(f)).filter(Boolean);
-  const urls = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split(/\r?\n/).map((u) => u.trim()).filter((u) => /^https?:/.test(u));
-  const meet = urls.find((u) => /teams\.(microsoft|live)\.com\/(l\/meetup-join|meet)|teams\.cloud\.microsoft/i.test(u));
-  if (meet) { openChat('teams'); wv.teams.loadURL(meet); return; }
-  const tile = e.target.closest('[data-app]');
-  if (tile && files.length) {
-    const r = await jarvis.launchApp(tile.dataset.app, files);
-    if (!r.ok) showActivity({ glyph: 'warn', title: 'Não abriu', body: r.error });
-    return;
-  }
-  const items = [...files, ...urls];
-  if (!items.length) return;
-  apps = await jarvis.addApps(items);
-  renderApps(); showTab('apps');
-});
-
 // ---------------------------------------------------------------- pesquisa + resumo
 function md(text) {
-  return esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^\s*[-*•]\s+/gm, '• ').replace(/\n/g, '<br>');
+  return esc(text).replace(/^#{1,6}\s+(.+)$/gm, '<b>$1</b>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^\s*[-*•]\s+/gm, '• ').replace(/\n/g, '<br>');
 }
 async function doSearch(q) {
-  expand('search');
+  expand('web'); setWebSide(true);
   $('#searchOut').innerHTML = `<div class="summary"><h3>Resumo</h3><span class="typing">Pesquisando “${esc(q)}”</span></div>`;
   const r = await jarvis.search(q);
   if (!r.ok) { $('#searchOut').innerHTML = `<div class="summary">Erro na pesquisa: ${esc(r.error)}</div>`; return null; }
@@ -1278,7 +1161,7 @@ function renderBot(pending) {
   $('#botLog').scrollTop = 1e9;
 }
 async function askBot(text) {
-  expand('bot');
+  expand('bot'); selectAi('jarvis');
   showBotConnect(false);
   botHistory.push({ role: 'user', content: text });
   renderBot(true);
@@ -1382,12 +1265,21 @@ function quickParse(raw) {
   if (/^(aumenta|aumentar|sobe) (o )?volume$/.test(t)) return { action: 'media', arg: 'volup' };
   if (/^(abaixa|abaixar|diminui|diminuir) (o )?volume$/.test(t)) return { action: 'media', arg: 'voldown' };
   if (/^(muta|mutar|silencia o som)$/.test(t)) return { action: 'media', arg: 'mute' };
+  if ((m = t.match(/^(?:coloca |poe |bota |deixa )?(?:o )?volume (?:d[oae] )?(.*?)\s*(?:em|para|pra|a|no)? ?(\d{1,3})( por cento|%)?$/))) return { action: 'volume', arg: m[1] || 'geral', value: +m[2] };
+  if (/^(oculta|ocultar|esconde|esconder) (o )?(meu )?ip$/.test(t)) return { action: 'vpn_hide' };
+  if (/^(mostra|mostrar|volta|voltar) (o )?meu ip$/.test(t)) return { action: 'vpn_off', arg: 'gate' };
+  if ((m = t.match(/^(?:conecta|conectar|liga|ligar|ativa|ativar) (?:a |na )?vpn (?:d[oae] )?(.+)$/))) return { action: 'vpn_on', arg: m[1] };
+  if ((m = t.match(/^(?:desconecta|desconectar|desliga|desligar|desativa) (?:a |da )?vpn(?: d[oae])? ?(.*)$/))) return { action: 'vpn_off', arg: m[1] };
+  if (/^(abr[ea] |abrir )?(o |as |minhas )*(keep|notas|anotacoes|notebooks?)$/.test(t)) return { action: 'notes', arg: /notebook/.test(t) ? 'mine' : 'keep' };
   if (/^(desliga|desligar|encerra|sai da) (a )?(chamada|ligacao|reuniao)$/.test(t)) return { action: 'call', arg: 'leave' };
   if (/^(muta|mutar|desmuta|desmutar) (o )?(microfone|mic)$/.test(t)) return { action: 'call', arg: 'mute' };
   if (/^(liga|desliga|ativa|desativa) (a )?camera$/.test(t)) return { action: 'call', arg: 'video' };
   if (/^compartilha(r)? (a )?tela$/.test(t)) return { action: 'call', arg: 'share' };
   if ((m = t.match(/^(toca|tocar|coloca|colocar|poe|bota|play) (.+?)( no (spotify|youtube))?$/))) return { action: 'play_query', arg: m[2], where: m[4] || '' };
-  if ((m = t.match(/^(abr[ea]|abrir) (o |a )?(whatsapp|zap|teams)$/))) return { action: 'open_chat', arg: /teams/.test(m[3]) ? 'teams' : 'whatsapp' };
+  if ((m = t.match(/^(abr[ea]|abrir) (o |a )?(whatsapp|zap|teams|telegram|discord)$/))) return { action: 'open_chat', arg: m[3] === 'zap' ? 'whatsapp' : m[3] };
+  if (/^(abr[ea]|abrir|mostra|ver) (o |a |os |meus? |minha )*(e-?mails?|agenda|calendario|compromissos)$/.test(t)) return { action: 'tab', arg: 'mail' };
+  if (/^(compromissos|agenda)( de| do dia)?( hoje)?$|^o que (eu )?tenho hoje/.test(t)) return { action: 'agenda' };
+  if (/^(abr[ea] |abrir )?(a )?(bolsa|ibovespa|cotac(ao|oes)( do dolar| do euro)?|dolar( hoje)?|mercado)$|^quanto (esta|ta) (o dolar|a bolsa|o ibovespa|o bitcoin)/.test(t)) return { action: 'market' };
   if ((m = t.match(/^(conecta|conectar|liga|ligar)( o| a| no| na)? (fone|airpods?|caixa|bluetooth)?\s*(.*)$/)) && (m[4] || m[3])) {
     if (/^bluetooth$/.test(m[3] || '') && !m[4]) return { action: 'bt_radio', arg: 'on' };
     return { action: 'bt_connect', arg: (m[4] || m[3]).trim() };
@@ -1410,7 +1302,7 @@ async function aiParse(text) {
       role: 'system',
       content: 'Você é o roteador de comandos do Jarvis, assistente no PC do usuário. Responda SOMENTE um JSON {"action": "...", "arg": "...", "reply": "..."} com action entre: '
         + 'media (arg: play|pause|toggle|next|prev|volup|voldown|mute), play_query (arg: música/artista; campo extra "where": spotify|youtube), '
-        + 'open_app (arg: nome do app), open_chat (arg: whatsapp|teams), open_url (arg: URL completa), weather, call (arg: mute|video|share|leave), '
+        + 'open_app (arg: nome do app), open_chat (arg: whatsapp|teams|telegram|discord), agenda (compromissos de hoje), market (bolsa, dólar, bitcoin), open_url (arg: URL completa), weather, call (arg: mute|video|share|leave), '
         + 'search (arg: termos, para fatos atuais/notícias/preços), phone (arg: texto para enviar ao celular), '
         + 'bt_connect / bt_disconnect (arg: nome do dispositivo), bt_radio (arg: on|off), '
         + 'ask (pergunta geral ou conversa: coloque a resposta curta em "reply"). '
@@ -1431,14 +1323,32 @@ async function runCommand(text, { spoken = false, forceBot = false, remote = fal
   if (!act && (spoken || remote)) act = await aiParse(text);
   if (!act) { await doSearch(text); return 'Pesquisa aberta no PC.'; }
   switch (act.action) {
-    case 'media': jarvis.media(act.arg); say({ pause: 'Pausado.', play: 'Tocando.', next: 'Próxima.', prev: 'Voltando.', volup: 'Volume aumentado.', voldown: 'Volume diminuído.', mute: 'Som alternado.' }[act.arg] || 'Ok.'); break;
+    case 'media': mediaCmd(act.arg); say({ pause: 'Pausado.', play: 'Tocando.', next: 'Próxima.', prev: 'Voltando.', volup: 'Volume aumentado.', voldown: 'Volume diminuído.', mute: 'Som alternado.' }[act.arg] || 'Ok.'); break;
     case 'call': if (inCall()) { await callAction(act.arg); say('Feito.'); } else say('Você não está em uma chamada.'); break;
     case 'play_query': playSearch(act.arg, act.where); say(`Procurando ${act.arg}.`); break;
-    case 'open_chat': openChat(act.arg); say(`Abrindo ${act.arg === 'teams' ? 'o Teams' : 'o WhatsApp'}.`); break;
-    case 'open_url': jarvis.openExternal(act.arg); say('Abrindo.'); break;
+    case 'open_chat': openChat(act.arg); say(`Abrindo o ${CATALOG[act.arg]?.name || 'chat'}.`); break;
+    case 'agenda': await loadAgenda(); if (!remote) expand('home'); say(agendaSentence()); break;
+    case 'market': await loadMarket(); if (!remote) expand('market'); say(marketSentence()); break;
+    case 'volume': say(await volumeOf(act.arg || 'geral', act.value ?? 50) ? `Volume em ${act.value}.` : `Não achei ${act.arg} tocando agora.`); break;
+    case 'notes': expand('notes'); openNotes(act.arg); say('Aberto.'); break;
+    case 'vpn_hide': if (!remote) expand('vpn'); { const r = await vpnHide(); say(r.ok ? 'Trocando seu IP.' : r.error); } break;
+    case 'vpn_on': {
+      const r = await jarvis.vpnInfo(), n = norm(act.arg || ''), p = r.ok && r.data.profiles.find((x) => norm(x.name).includes(n) || norm(x.folder || '').includes(n));
+      if (!remote) expand('vpn');
+      if (!p) { say(`Não achei a VPN ${act.arg}.`); break; }
+      await vpnDo('connect', p.id); say(`Conectando a VPN ${p.name}.`); break;
+    }
+    case 'vpn_off': {
+      const n = norm(act.arg || ''), l = vpnStates.filter((s) => !n || s.id === n || norm(s.name).includes(n));
+      for (const s of l) await vpnDo('disconnect', s.id);
+      say(l.length ? 'VPN desligada.' : 'Nenhuma VPN ligada.'); break;
+    }
+    case 'open_url': webOpen(act.arg); say('Abrindo.'); break;
     case 'open_app': {
+      if (openSite(act.arg, true)) { say(`Abrindo ${act.arg}.`); break; } // web primeiro
       const a = findApp(act.arg || '');
       if (a) { await jarvis.launchApp(a.id); say(`Abrindo ${a.name}.`); collapse(); }
+      else if (openSite(act.arg)) say(`Abrindo ${act.arg}.`);
       else say(`Não encontrei ${act.arg}. Importe o atalho na aba Apps.`);
       break;
     }
@@ -1692,7 +1602,7 @@ function insights() {
   const t = mainTemp();
   if (t && t.c >= 90) out.push(['warn', `${GROUP_NAME[t.group]} a ${Math.round(t.c)} °C. Está muito quente: confira se as saídas de ar estão livres e se a ventoinha está girando.`]);
   if (IS_WIN && temps && !temps.sensors.some((x) => x.group === 'cpu')) out.push(['info', 'O Windows só mostra o sensor da placa. Para ver a temperatura do processador, de cada núcleo e do SSD, deixe o LibreHardwareMonitor (grátis) aberto: o Jarvis lê os sensores dele.']);
-  if (!sys.isAdmin && IS_WIN) out.push(['info', 'Abra o Jarvis como administrador para ver TPM, Secure Boot e BitLocker.']);
+  if (!sys.isAdmin && IS_WIN) out.push(['info', 'TPM, Secure Boot, BitLocker e alguns sensores só aparecem com o Jarvis aberto como administrador (botão no topo).']);
   return out;
 }
 const reportText = () => `Relatório da máquina — ${sys?.device?.name} — ${new Date().toLocaleString('pt-BR')}\n\n`
@@ -1715,7 +1625,7 @@ function renderAbout() {
   }
   $('#aboutModel').textContent = `${sys.device.maker.replace(/,?\s*(Inc\.?|Corporation|Corp\.?|Co\.,? Ltd\.?|Ltd\.?)$/i, '')} ${sys.device.model}`;
   $('#aboutSub').textContent = `${sys.device.name} · ${sys.os.name.replace('Microsoft ', '')} ${sys.os.version} · ${sys.cpu.name.replace(/\(R\)|\(TM\)|CPU /g, '').replace(/\s+/g, ' ')}`;
-  $('#adminBadge').innerHTML = sys.isAdmin ? `<span class="admin-badge on">${icon('shield')}Administrador</span>` : '<span class="admin-badge">Usuário comum</span>';
+  $('#adminBadge').innerHTML = sys.isAdmin ? `<span class="admin-badge on">${icon('shield')}Administrador</span>` : IS_WIN ? `<button type="button" class="admin-badge" id="asAdmin" title="Fecha e abre de novo. Enquanto estiver assim, o Windows não deixa arrastar arquivos para o Jarvis.">${icon('shield')}Abrir como administrador</button>` : '<span class="admin-badge">Usuário comum</span>';
   renderMeters();
   $('#insights').innerHTML = insights().map(([k, t]) => `<div class="insight ${k}">${k === 'warn' ? icon('warn') : icon('info')}<span>${esc(t)}</span></div>`).join('');
   $('#specs').innerHTML = aboutSections().map(([t, rows]) => `<div class="spec"><h3>${esc(t)}</h3>
@@ -1774,25 +1684,5 @@ function applyConfig() {
   if (cfg.voice.wakeWord) wakeLoop();
 }
 
-// ---------------------------------------------------------------- início
-(async () => {
-  paintIcons();
-  cfg = await jarvis.getConfig();
-  apps = cfg.apps || [];
-  applyConfig();
-  selectChat('whatsapp');
-  renderApps(); renderNotifs(); renderMusic(); renderBot(); initMusicSearch();
-  mini = !!cfg.ui?.mini; renderMiniBtn(); if (mini) { winW = winH = 0; setState('mini'); }
-  showTab('home');
-  tick();
-  loadWeather();
-  loadBt();
-  loadServiceIcons();
-  setInterval(loadBt, 60000);
-  setTimeout(probeCall, 4000);
-  // só na primeira vez: a IA já funciona sem conta; entrar numa conta grátis tira o limite
-  if (!localStorage.getItem('welcomed') && cfg.ai.provider === 'free') {
-    localStorage.setItem('welcomed', '1');
-    setTimeout(() => showActivity({ glyph: 'info', title: 'Olá, sou o Jarvis', body: 'Clique para conhecer o bot de IA. Ele já funciona; entrar numa conta grátis tira o limite.', onClick: () => { pinned = true; expand('bot'); showBotConnect(true); } }, 8000), 1500);
-  }
-})();
+
+$('#adminBadge').addEventListener('click', async (e) => { if (!e.target.closest('#asAdmin')) return; const r = await jarvis.asAdmin(); if (!r.ok) showActivity({ glyph: 'warn', title: 'Continua como usuário comum', body: r.error }); });

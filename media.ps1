@@ -52,6 +52,33 @@ function Get-AppPath([string]$id) {
 }
 $wsh = New-Object -ComObject WScript.Shell
 
+# O Windows so informa o navegador. O nome da aba que toca diz o site (YouTube, Spotify...).
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$UIA = [Windows.Automation.AutomationElement]
+$tabCond = New-Object Windows.Automation.PropertyCondition($UIA::ControlTypeProperty, [Windows.Automation.ControlType]::TabItem)
+$stripCond = New-Object Windows.Automation.PropertyCondition($UIA::ControlTypeProperty, [Windows.Automation.ControlType]::Tab)
+$rootCond = New-Object Windows.Automation.PropertyCondition($UIA::ClassNameProperty, 'BrowserRootView')
+$browsers = 'msedge', 'chrome', 'brave', 'opera', 'vivaldi', 'firefox'
+function Get-PlayingTab([string]$title) {
+    if (-not $title) { return $null }
+    $pids = @(Get-Process -Name $browsers -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id })
+    $t = $title.Trim().ToLower(); $audio = $null
+    foreach ($w in $UIA::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition)) {
+        if ($pids -notcontains $w.Current.ProcessId) { continue }
+        # nome da janela e da aba ativa; depois a lista de abas (quando o navegador mostra)
+        $names = @([string]$w.Current.Name)
+        $root = $w.FindFirst([Windows.Automation.TreeScope]::Descendants, $rootCond); if ($root) { $names += [string]$root.Current.Name }
+        $strip = $w.FindFirst([Windows.Automation.TreeScope]::Descendants, $stripCond)
+        if ($strip) { foreach ($i in $strip.FindAll([Windows.Automation.TreeScope]::Descendants, $tabCond)) { $names += [string]$i.Current.Name } }
+        foreach ($n in $names) {
+            if ($n.ToLower().Contains($t)) { return $n }
+            if (-not $audio -and $n -match '.udio em reprodu|reproduzindo .udio|tocando .udio|audio playing|playing audio') { $audio = $n }
+        }
+    }
+    return $audio
+}
+$tabTries = 0
+
 $reader = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
 $pending = $reader.ReadLineAsync()
 $lastKey = ''
@@ -101,11 +128,16 @@ while ($true) {
         dur    = [math]::Round($tl.EndTime.TotalSeconds, 1)
     }
     $key = "$($o.title)|$($o.artist)|$($o.app)"
+    $isWeb = $o.app -match 'edge|chrome|brave|opera|vivaldi|firefox|^[0-9A-F]{16}$'
     if ($key -ne $lastKey) {
+        $tabTries = 0; $tab = $null
         $o.art = Get-Art $p
         $o.appPath = Get-AppPath $o.app
         $o.trackChanged = $true
         $lastKey = $key
     }
+    # o titulo da aba pode mudar um pouco depois da musica: tenta algumas vezes
+    if ($isWeb -and -not $tab -and $tabTries -lt 8) { $tabTries++; if ($tabTries -le 3 -or $tabTries % 2 -eq 0) { $tab = Get-PlayingTab $o.title } }
+    if ($isWeb) { $o.web = $true; if ($tab) { $o.tab = $tab } }
     [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress))
 }

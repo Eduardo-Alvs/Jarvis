@@ -1,8 +1,7 @@
 // Jarvis — ilha dinâmica para Windows e Linux
 const {
   app, BrowserWindow, ipcMain, screen, shell, globalShortcut, Tray, Menu,
-  nativeImage, safeStorage, session, net, dialog, clipboard, desktopCapturer, webContents,
-} = require('electron');
+  nativeImage, safeStorage, session, net, dialog, clipboard, desktopCapturer, webContents, protocol } = require('electron');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -11,6 +10,16 @@ const readline = require('readline');
 const { spawn, execFile } = require('child_process');
 const QRCode = require('qrcode');
 const phone = require('./phone');
+const market = require('./market');
+const agenda = require('./agenda');
+const wallet = require('./wallet');
+const docs = require('./docs');
+const notebooks = require('./notebooks');
+const vpn = require('./vpn');
+const mixer = require('./mixer');
+const tor = require('./tor');
+const browser = require('./browser');
+const { CATALOG, WEB_MODES, AI_SITES, SITES } = require('./src/catalog');
 const IS_WIN = process.platform === 'win32';
 const lx = IS_WIN ? null : require('./linux');
 // Linux: janela transparente precisa disso em alguns ambientes
@@ -58,6 +67,9 @@ const DEFAULTS = {
   phone: { token: '', lastDevice: '', fw: false },
   autostart: false,
   apps: [],
+  accounts: [],                   // WhatsApps, Teams, e-mails… (cada um com a própria sessão)
+  calendars: [],                  // agendas iCal; o link secreto fica criptografado em keys
+  market: { symbols: ['^BVSP', 'BRL=X', 'EURBRL=X', 'BTC-USD', 'PETR4.SA', 'VALE3.SA'] },
   music: { source: 'ytmusic', spotifyClientId: '' },
 };
 let cfg;
@@ -77,6 +89,11 @@ function loadConfig() {
   // sem chave no provedor escolhido: começa no bot grátis, que funciona na hora
   if (!PROVIDERS[cfg.ai.provider]?.noKey && !cfg.keys[cfg.ai.provider]) { useProvider('free'); saveConfigFile(); }
   if (cfg.ai.provider === 'openrouter' && /llama-3\.3-70b-instruct:free/.test(cfg.ai.model)) { cfg.ai.model = PROVIDERS.openrouter.model; saveConfigFile(); }
+  if (!cfg.accounts.length) {
+    // WhatsApp e Teams mantêm a sessão antiga: ninguém precisa ler o QR de novo
+    cfg.accounts = ['whatsapp', 'teams', 'telegram', 'discord'].map((k) => ({ id: k, svc: k, name: CATALOG[k].name, part: 'persist:' + k, used: k === 'whatsapp' || k === 'teams' }));
+    saveConfigFile();
+  }
   if (!/^[a-f0-9]{32}$/.test(cfg.phone.token)) { cfg.phone.token = crypto.randomBytes(16).toString('hex'); saveConfigFile(); }
 }
 function useProvider(p) {
@@ -127,7 +144,7 @@ function createIsland() {
     if (!loginWins.size) island.moveTop(); // janela de login do Social aberta: deixa ela por cima
     keepPlaced();
   }, 2500);
-  screen.on('display-metrics-changed', () => keepPlaced(true));
+  screen.on('display-metrics-changed', () => { keepPlaced(true); island.webContents.send('island:remeasure'); });
   screen.on('display-removed', () => keepPlaced(true));
   island.loadFile(path.join(__dirname, 'src', 'index.html'));
   island.once('ready-to-show', () => { resizeIsland(220, 38); island.showInactive(); });
@@ -135,6 +152,7 @@ function createIsland() {
   // só avisa a ilha quando o foco saiu de verdade para outro programa.
   island.on('blur', () => setTimeout(() => {
     if (!island || island.isDestroyed() || island.isFocused()) return;
+    if ([...loginWins].some((w) => !w.isDestroyed() && w.isFocused())) return; // janela de login do próprio Jarvis
     const fw = webContents.getFocusedWebContents();
     if (fw && !fw.isDestroyed() && (fw === island.webContents || fw.hostWebContents === island.webContents)) return;
     island.webContents.send('island:blur');
@@ -257,11 +275,13 @@ ipcMain.on('island:drag', (_e, phase) => {
 
 // WhatsApp e Teams agora vivem dentro da ilha (aba Chats)
 function openChat(service, extra = {}) {
+  island.show();
   island.webContents.send('chat:open', { service, ...extra });
   island.focus();
 }
 
 function toggleExpand(mode) {
+  if (!island.isVisible()) { mode = 'open'; island.show(); }
   island.webContents.send('island:toggle', mode);
   island.focus();
 }
@@ -290,13 +310,24 @@ function buildTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir Jarvis  (Ctrl+Alt+J)', click: () => toggleExpand('open') },
     { label: cfg.ui.mini ? 'Voltar para a barra' : 'Minimizar para bolinha', click: () => island.webContents.send('island:mini', !cfg.ui.mini) },
-    { label: 'Ouvir comando  (Ctrl+Alt+Espaço)', click: () => island.webContents.send('voice:ptt') },
+    { label: 'Esconder tudo', click: () => hideIsland() },
+    { label: 'Ouvir comando  (Ctrl+Alt+Espaço)', click: () => { island.showInactive(); island.webContents.send('voice:ptt'); } },
     { label: 'WhatsApp', click: () => openChat('whatsapp') },
     { type: 'separator' },
     { label: 'Recarregar', click: () => island.reload() },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
 }
+
+/** Minimizar totalmente: some da tela e fica só na bandeja (música e avisos seguem vivos). */
+let hideTold = false;
+function hideIsland() {
+  island.webContents.send('island:hidden');
+  island.hide();
+  if (!hideTold && IS_WIN) { hideTold = true; tray?.displayBalloon({ title: 'O Jarvis continua aberto', content: 'Clique no ícone da bandeja ou use Ctrl+Alt+J para trazer de volta.', iconType: 'info' }); }
+}
+ipcMain.on('island:hide', hideIsland);
+ipcMain.on('island:show', () => { if (!island.isVisible()) island.showInactive(); });
 
 // ---------------------------------------------------------------- media (Windows SMTC)
 let mediaProc;
@@ -310,6 +341,7 @@ function appLabel(id = '') {
   if (/opera/i.test(id)) return 'Opera';
   if (/brave/i.test(id)) return 'Brave';
   if (/whatsapp/i.test(id)) return 'WhatsApp';
+  if (/jarvis|electron/i.test(id)) return 'Jarvis';
   return id.split(/[!\\]/).filter(Boolean).pop()?.replace(/\.exe$/i, '') || '';
 }
 function startMedia() {
@@ -323,8 +355,24 @@ function startMedia() {
   });
   mediaProc.on('exit', () => { mediaProc = null; if (!quitting) setTimeout(startMedia, 4000); });
 }
+let webSite = {};
+const WEB_MUSIC = [
+  [/youtube music/i, 'ytmusic', 'YouTube Music'], [/\byoutube\b/i, 'youtube', 'YouTube'], [/spotify/i, 'spotify', 'Spotify'], [/soundcloud/i, 'soundcloud', 'SoundCloud'], [/deezer/i, 'deezer', 'Deezer'],
+  [/amazon music/i, 'amazonmusic', 'Amazon Music'], [/apple music/i, 'applemusic', 'Apple Music'], [/\btidal\b/i, 'tidal', 'TIDAL'], [/twitch/i, 'twitch', 'Twitch'], [/netflix/i, 'netflix', 'Netflix'], [/prime video/i, 'primevideo', 'Prime Video'],
+  [/disney\+/i, 'disney', 'Disney+'], [/globoplay/i, 'globoplay', 'Globoplay'], [/tiktok/i, 'tiktok', 'TikTok'], [/instagram/i, 'instagram', 'Instagram'], [/facebook/i, 'facebook', 'Facebook'], [/vimeo/i, 'vimeo', 'Vimeo'], [/reddit/i, 'reddit', 'Reddit'],
+];
+/** Site que está tocando, pelo nome da aba. O título da música sai da conta para não confundir. */
+function siteOfTab(m) {
+  if (!m.tab) return null;
+  const rest = m.tab.replace(m.title, ' ');
+  const hit = WEB_MUSIC.find(([rx]) => rx.test(rest));
+  if (hit) return [hit[1], hit[2]];
+  if (m.artist && /^\s*[•·]/.test(rest)) return ['spotify', 'Spotify']; // o Spotify mostra só "Música • Artista"
+  return null;
+}
 function onMediaMsg(m) {
   {
+    if (m.none) webSite = {};
     if (m.trackChanged) {
       lastArt = m.art || null;
       m.artId = m.art ? crypto.createHash('md5').update(m.art).digest('hex').slice(0, 10) : '';
@@ -334,6 +382,11 @@ function onMediaMsg(m) {
       getIcons([m.appPath], 64).then((r) => { appIcons[m.app] = r[m.appPath] || null; }).catch(() => {});
     }
     if (m.app) { m.appIcon = appIcons[m.app] || null; m.appName = appLabel(m.app); }
+    if (m.web) {
+      // tocando no navegador: mostra o site, nunca o ícone do navegador
+      const s = siteOfTab(m) || webSite[m.app] || null; // aba em segundo plano: vale o último site visto
+      webSite[m.app] = s; m.appIcon = s ? serviceIcons?.[s[0]] || null : null; m.appName = s ? s[1] : 'Navegador';
+    }
     lastMedia = { ...m, art: undefined };
     island?.webContents.send('media', m);
   }
@@ -341,6 +394,138 @@ function onMediaMsg(m) {
 ipcMain.on('media:cmd', (_e, cmd) => {
   if (['toggle', 'play', 'pause', 'next', 'prev', 'volup', 'voldown', 'mute'].includes(cmd)) mediaProc?.stdin.write(cmd + '\n');
 });
+
+// Música tocando dentro do Jarvis: a ilha avisa o que é, para o controle do celular mostrar também
+let innerMedia = null, innerArt = null;
+ipcMain.on('media:inner', async (_e, m) => {
+  const changed = m?.art !== innerMedia?.art;
+  innerMedia = m;
+  if (!m) { innerArt = null; return; }
+  if (changed) {
+    innerArt = null;
+    try { const r = await fetch(m.art, { signal: AbortSignal.timeout(8000) }); innerArt = Buffer.from(await r.arrayBuffer()).toString('base64'); } catch { /* sem capa */ }
+  }
+});
+
+// ---------------------------------------------------------------- bolsa e agenda
+market.init((u, o) => fetch(u, { ...o, headers: { 'User-Agent': UA } }));
+ipcMain.handle('market:quotes', () => wrap(() => market.quotes(cfg.market.symbols)));
+ipcMain.handle('market:chart', (_e, symbol, range) => wrap(() => market.chart(String(symbol), range)));
+ipcMain.handle('market:search', (_e, q) => wrap(() => market.search(String(q).slice(0, 60))));
+ipcMain.handle('market:set', (_e, symbols) => { cfg.market.symbols = [...new Set((symbols || []).map(String))].slice(0, 30); saveConfigFile(); return cfg.market.symbols; });
+
+// carteira: as chaves ficam criptografadas em keys e nunca vão para a tela
+const walletCreds = (a) => { try { return JSON.parse(getKey('wallet:' + a.id)); } catch { return null; } };
+ipcMain.handle('wallet:connect', (_e, id, creds) => wrap(async () => {
+  const a = cfg.accounts.find((x) => x.id === id), fields = CATALOG[a?.svc]?.api?.fields;
+  if (!fields || !wallet.supports(a.svc)) throw new Error('Essa plataforma não tem leitura de saldo.');
+  const all = { ...walletCreds(a) };
+  for (const [k, label] of fields) {
+    if (creds?.[k]) all[k] = String(creds[k]).trim();
+    if (!all[k]) throw new Error('Falta preencher: ' + label + '.');
+    if (/[^\x21-\x7e]/.test(all[k])) throw new Error(label + ' tem espaço ou caractere inválido.');
+  }
+  wallet.forget(id);
+  await wallet.read(fetch, a.svc, id, all); // só salva se a plataforma aceitar
+  setKey('wallet:' + id, JSON.stringify(all)); a.api = true; saveConfigFile();
+  return publicConfig();
+}));
+ipcMain.handle('wallet:read', () => wrap(() => Promise.all(cfg.accounts.filter((a) => a.api).map(async (a) => {
+  try { return { id: a.id, ...(await wallet.read(fetch, a.svc, a.id, walletCreds(a) || {})) }; }
+  catch (e) { return { id: a.id, error: e.name === 'TimeoutError' || /fetch|net::/i.test(e.message) ? 'Sem resposta da plataforma agora.' : e.message }; }
+}))));
+
+// documentos e projetos abertos por dentro (só o que a pessoa soltou ou escolheu)
+protocol.registerSchemesAsPrivileged([{ scheme: docs.SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+const DOC_PART = 'jarvis-docs'; // separada do navegador: nenhum site enxerga os arquivos
+function setupDocs() {
+  docs.init(cfg.docs, (l) => { cfg.docs = l; saveConfigFile(); });
+  const ses = session.fromPartition(DOC_PART);
+  ses.protocol.handle(docs.SCHEME, docs.handle);
+  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(perm === 'fullscreen'));
+  ses.setPermissionCheckHandler(() => false);
+  notebooks.init({ dir: path.join(app.getPath('userData'), 'notebooks'), ai: (m) => aiChat(m, { ms: 150000 }), get: (u, o) => fetch(u, { ...o, headers: { 'User-Agent': UA } }), docs });
+  vpn.init({
+    dir: path.join(app.getPath('userData'), 'vpn'), get: fetch, onState: (s) => { island?.webContents.send('vpn:state', s); hideLeaks(s.some((x) => x.gate && x.state === 'connected')); },
+    secret: { get: (id) => { try { return JSON.parse(getKey('vpn:' + id)); } catch { return null; } }, set: (id, v) => { setKey('vpn:' + id, v ? JSON.stringify(v) : ''); saveConfigFile(); } },
+    seal: (t) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t).toString('base64') : 'plain:' + Buffer.from(t).toString('base64')),
+    unseal: (t) => (t.startsWith('plain:') ? Buffer.from(t.slice(6), 'base64').toString('utf8') : safeStorage.decryptString(Buffer.from(t, 'base64'))),
+  });
+}
+/** IP oculto: as páginas refazem as conexões pelo túnel e o WebRTC não revela o IP de casa. */
+let hiding = false;
+const rtcPolicy = (wc) => wc.setWebRTCIPHandlingPolicy(modeOf(wc) === 'tor' ? 'disable_non_proxied_udp' : hiding ? 'default_public_interface_only' : 'default');
+function hideLeaks(on) {
+  if (on === hiding) return; hiding = on;
+  webContents.getAllWebContents().forEach(rtcPolicy);
+  for (const p of [...WEB_PARTS, ...cfg.accounts.map((a) => a.part)]) session.fromPartition(p).closeAllConnections().catch(() => {});
+}
+const pickPaths = async (title, folder, filters = []) => { const r = await dialog.showOpenDialog(island, { title, properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'], filters }); return r.canceled ? [] : r.filePaths; };
+ipcMain.handle('docs:open', (_e, paths) => wrap(async () => paths.slice(0, 20).map((p) => docs.open(String(p)))));
+ipcMain.handle('docs:pick', (_e, folder) => wrap(async () => (await pickPaths(folder ? 'Abrir um projeto ou pasta' : 'Abrir documentos', folder)).map((p) => docs.open(p))));
+ipcMain.handle('docs:path', (_e, url) => docs.fileOf(url)?.full || '');
+ipcMain.handle('docs:external', (_e, url) => wrap(async () => {
+  const f = docs.fileOf(url)?.full; if (!f) throw new Error('Arquivo não encontrado.');
+  if (/\.(exe|msi|bat|cmd|com|scr|ps1|vbs|js|jse|wsf|hta|lnk|reg|jar)$/i.test(f)) { shell.showItemInFolder(f); return; } // programa: só mostra onde está
+  const err = await shell.openPath(f); if (err) throw new Error(err);
+}));
+const nbErr = (p) => wrap(async () => p());
+ipcMain.handle('nb:list', () => nbErr(() => notebooks.list()));
+ipcMain.handle('nb:do', (_e, act, id, a, b) => wrap(async () => {
+  const run = {
+    create: () => notebooks.create(id), open: () => notebooks.open(id), rename: () => notebooks.rename(id, a), remove: () => notebooks.remove(id), files: () => notebooks.addFiles(id, a.map(String)),
+    pick: async () => { const p = await pickPaths(a ? 'Adicionar uma pasta ao notebook' : 'Adicionar arquivos ao notebook', a); return p.length ? notebooks.addFiles(id, p) : { nb: notebooks.open(id), errors: [] }; },
+    url: () => notebooks.addUrl(id, a), text: () => notebooks.addText(id, a, b), unsource: () => notebooks.removeSource(id, a), clear: () => notebooks.clearChat(id), ask: () => notebooks.ask(id, a, cfg.ai.provider),
+  }[act];
+  if (!run) throw new Error('Ação desconhecida.');
+  return run();
+}));
+// controle de áudio: programas do sistema e páginas de dentro do Jarvis
+const mixIcons = {};
+ipcMain.handle('mixer:do', (_e, act, id, v) => wrap(async () => {
+  if (act === 'guest') { const wc = webContents.fromId(+id); if (wc?.getType() === 'webview') await mixer.setGuest(wc, v); return {}; }
+  const state = act === 'vol' ? await mixer.setVol(id, v) : act === 'mute' ? await mixer.setMute(id, !!v) : await mixer.state();
+  const need = state.apps.filter((a) => a.path && !(a.id in mixIcons));
+  need.forEach((a) => { mixIcons[a.id] = null; });
+  if (need.length) getIcons(need.map((a) => a.path), 64).then((r) => need.forEach((a) => { mixIcons[a.id] = r[a.path] || null; })).catch(() => {});
+  return { state, icons: mixIcons };
+}));
+ipcMain.handle('vpn:info', () => wrap(async () => ({ installed: !!vpn.exe(), win: IS_WIN, states: vpn.states(), profiles: vpn.profiles().map(({ file, ...p }) => ({ ...p, saved: !!cfg.keys['vpn:' + p.id] })) })));
+ipcMain.handle('vpn:do', (_e, act, id, v) => wrap(async () => {
+  const run = {
+    connect: () => vpn.connect(id), disconnect: () => vpn.disconnect(id), reply: () => vpn.reply(id, v || {}), remove: () => vpn.removeProfile(id), forget: () => { setKey('vpn:' + id, ''); saveConfigFile(); },
+    countries: () => vpn.countries(), hide: () => vpn.hide(id), install: () => vpn.install(),
+    import: async () => (v || await pickPaths('Importar perfis do OpenVPN', false, [{ name: 'Perfil do OpenVPN', extensions: ['ovpn', 'conf'] }])).map((p) => vpn.importFile(String(p))),
+    ip: async () => { const j = await (await session.fromPartition('ip-' + Date.now()).fetch('https://ipwho.is/?fields=ip,city,country,connection', { // sessão nova: não reaproveita conexão de antes da VPN
+      signal: AbortSignal.timeout(9000), cache: 'no-store' })).json(); return { ip: j.ip, place: [j.city, j.country].filter(Boolean).join(', '), isp: j.connection?.isp || j.connection?.org || '' }; },
+  }[act];
+  if (!run) throw new Error('Ação desconhecida.');
+  return run();
+}));
+
+const icsCache = {};
+ipcMain.handle('agenda:events', (_e, days = 14, force) => wrap(async () => {
+  const from = new Date().setHours(0, 0, 0, 0), to = from + days * 86400000 - 1;
+  const errors = [];
+  const lists = await Promise.all(cfg.calendars.map(async (c) => {
+    const hit = icsCache[c.id];
+    if (!hit || force || Date.now() - hit.at > 10 * 60000) {
+      try { icsCache[c.id] = { at: Date.now(), text: await agenda.download(fetch, getKey('ics:' + c.id)) }; }
+      catch (e) { errors.push(`${c.name}: ${e.message}`); if (!hit) return []; }
+    }
+    try { return agenda.expand(icsCache[c.id].text, from, to).map((ev) => ({ ...ev, cal: c.name })); }
+    catch { errors.push(`${c.name}: não consegui ler essa agenda.`); return []; }
+  }));
+  return { events: lists.flat().sort((a, b) => b.allDay - a.allDay || a.start - b.start), errors };
+}));
+ipcMain.handle('agenda:add', (_e, name, url) => wrap(async () => {
+  const u = agenda.normalizeUrl(url), text = await agenda.download(fetch, u);
+  const c = { id: newId(), name: String(name || '').trim().slice(0, 40) || 'Agenda' };
+  setKey('ics:' + c.id, u); cfg.calendars.push(c); icsCache[c.id] = { at: Date.now(), text };
+  saveConfigFile();
+  return publicConfig();
+}));
+ipcMain.handle('agenda:remove', (_e, id) => { setKey('ics:' + id, ''); delete icsCache[id]; cfg.calendars = cfg.calendars.filter((c) => c.id !== id); saveConfigFile(); return publicConfig(); });
 
 // ---------------------------------------------------------------- bluetooth
 function runBt(...args) {
@@ -436,7 +621,7 @@ ipcMain.handle('sys:export', async (_e, { text, html }) => {
 ipcMain.handle('clipboard:write', (_e, text) => { clipboard.writeText(String(text)); return true; });
 
 // ---------------------------------------------------------------- IA
-async function aiChat(messages, { json = false } = {}) {
+async function aiChat(messages, { json = false, ms = 60000 } = {}) {
   const c = cfg.ai;
   const key = getKey(c.provider);
   if (!c.baseUrl || !c.model) throw new Error('Configure o bot em Ajustes.');
@@ -449,7 +634,7 @@ async function aiChat(messages, { json = false } = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: 'Bearer ' + key } : {}) },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!res.ok) {
     const txt = (await res.text()).slice(0, 400);
@@ -458,6 +643,7 @@ async function aiChat(messages, { json = false } = {}) {
       throw new Error(`NEEDS_LOGIN:O bot sem conta responde 1 vez a cada 45 segundos${wait ? ` (falta ${wait} s)` : ''}. Entre com uma conta grátis para conversar à vontade.`);
     }
     if (res.status === 401 || res.status === 403) throw new Error(`NEEDS_LOGIN:A chave de ${PROVIDERS[c.provider]?.name || c.provider} foi recusada. Entre de novo.`);
+    if (c.provider === 'free') throw new Error('NEEDS_LOGIN:O bot sem conta está fora do ar agora, por um problema no provedor. Entre com uma conta grátis para usar outro.');
     throw new Error(`IA respondeu ${res.status}: ${txt.slice(0, 240)}`);
   }
   const j = await res.json();
@@ -639,6 +825,8 @@ async function getIcons(paths, size = 96) {
 }
 // Ícone oficial de um site (o que o próprio site publica), maior disponível
 async function siteIcon(pageUrl) {
+  if (/keep\.google/.test(pageUrl)) pageUrl = 'https://ssl.gstatic.com/keep/icon_2020q4v2_128.png'; // a página só mostra o ícone depois do login
+  if (/\.png$/.test(pageUrl)) { const r = await fetch(pageUrl, { signal: AbortSignal.timeout(8000) }); if (r.ok) return `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`; }
   const html = await (await fetch(pageUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) })).text();
   const links = [...html.matchAll(/<link[^>]+>/gi)].map((m) => m[0]).filter((l) => /rel=["'][^"']*icon/i.test(l));
   const pick = links.map((l) => ({
@@ -649,6 +837,13 @@ async function siteIcon(pageUrl) {
   const r = await fetch(href, { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error('sem ícone');
   const type = r.headers.get('content-type') || 'image/png';
+  if (/^text\/|json/i.test(type)) throw new Error('sem ícone'); // página de login no lugar da imagem
+  return `data:${type};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
+}
+/** Site que não entrega o próprio ícone: pega no serviço de ícones do Google (só para os serviços da lista do Jarvis). */
+async function iconByDomain(url) {
+  const r = await fetch(`https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=128`, { signal: AbortSignal.timeout(8000) });
+  const type = r.headers.get('content-type') || ''; if (!r.ok || !/^image\//.test(type)) throw new Error('sem ícone');
   return `data:${type};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
 }
 async function describeMany(items) {
@@ -730,10 +925,15 @@ ipcMain.handle('apps:scan', async () => {
 });
 
 // Ícones oficiais dos serviços (WhatsApp, Teams, Spotify, YouTube), em cache
+const OUTLOOK_ICON = 'https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/png/outlook_96x1.png';
 const SERVICES = {
-  whatsapp: 'https://web.whatsapp.com/', teams: 'https://teams.microsoft.com/v2/',
-  tiktok: 'https://www.tiktok.com/', instagram: 'https://www.instagram.com/', x: 'https://x.com/',
-  spotify: 'https://open.spotify.com/', youtube: 'https://www.youtube.com/', ytmusic: 'https://music.youtube.com/',
+  ...Object.fromEntries(Object.entries({ ...AI_SITES, ...SITES }).map(([k, v]) => [k, v.url])),
+  whatsapp: 'https://web.whatsapp.com/', teams: 'https://teams.microsoft.com/v2/', telegram: 'https://telegram.org/', discord: 'https://discord.com/',
+  slack: 'https://slack.com/', messenger: 'https://www.messenger.com/', m365: OUTLOOK_ICON, outlook: OUTLOOK_ICON, // a página deles só entrega o ícone depois do login
+  ...Object.fromEntries(Object.entries(CATALOG).filter(([, c]) => c.group === 'money' && c.url).map(([k, c]) => [k, c.url])),
+  spotify: 'https://open.spotify.com/', soundcloud: 'https://soundcloud.com/', deezer: 'https://www.deezer.com/', amazonmusic: 'https://music.amazon.com.br/', applemusic: 'https://music.apple.com/', tidal: 'https://tidal.com/', twitch: 'https://www.twitch.tv/',
+  netflix: 'https://www.netflix.com/', primevideo: 'https://www.primevideo.com/', disney: 'https://www.disneyplus.com/', globoplay: 'https://globoplay.globo.com/', vimeo: 'https://vimeo.com/', notebooklm: 'https://notebooklm.google.com/', keep: 'https://keep.google.com/',
+  b_chrome: 'https://www.google.com/chrome/', b_firefox: 'https://www.firefox.com/', b_duckduckgo: 'https://duckduckgo.com/', b_tor: 'https://www.torproject.org/',
   openrouter: 'https://openrouter.ai/', groq: 'https://groq.com/', gemini: 'https://gemini.google.com/',
   xai: 'https://grok.com/', ollama: 'https://ollama.com/', free: 'https://pollinations.ai/',
 };
@@ -741,10 +941,11 @@ let serviceIcons = null;
 ipcMain.handle('icons:services', async () => {
   const file = path.join(app.getPath('userData'), 'service-icons.json');
   if (!serviceIcons) { try { serviceIcons = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { serviceIcons = {}; } }
+  for (const k in serviceIcons) if (k !== '_at' && !/^data:(image|application\/octet)/i.test(serviceIcons[k])) delete serviceIcons[k];
   const stale = !serviceIcons._at || Date.now() - serviceIcons._at > 7 * 86400000;
   const missing = Object.keys(SERVICES).filter((k) => stale || !serviceIcons[k]);
   if (missing.length) {
-    await Promise.all(missing.map(async (k) => { try { serviceIcons[k] = await siteIcon(SERVICES[k]); } catch { /* offline */ } }));
+    await Promise.all(missing.map(async (k) => { try { serviceIcons[k] = await siteIcon(SERVICES[k]).catch(() => iconByDomain(SERVICES[k])); } catch { /* offline */ } }));
     serviceIcons._at = Date.now();
     try { fs.writeFileSync(file, JSON.stringify(serviceIcons)); } catch { /* ignore */ }
   }
@@ -832,8 +1033,9 @@ ipcMain.handle('ntfy:send', async (_e, text) => wrap(async () => {
 
 // ---------------------------------------------------------------- chats
 ipcMain.on('webview:notify', (_e, n) => {
-  const source = /whatsapp/.test(n.host) ? 'whatsapp' : /teams|microsoft|live|cloud/.test(n.host) ? 'teams' : n.host;
-  pushNotif({ source, title: n.title, body: n.body, replyable: true, chat: n.title });
+  const a = accountOf(_e.sender);
+  if (!a) return;
+  pushNotif({ source: a.svc, acct: a.id, app: a.name, title: n.title, body: n.body, replyable: a.svc === 'whatsapp' || a.svc === 'teams', chat: n.title });
 });
 
 // ---------------------------------------------------------------- notificações do Windows
@@ -980,19 +1182,19 @@ function startPhone() {
     token: () => cfg.phone.token,
     state: () => ({
       pc: os.hostname(),
-      media: lastMedia.none ? null : {
+      media: innerMedia ? { ...innerMedia, art: undefined, artId: innerArt ? crypto.createHash('md5').update(innerMedia.art).digest('hex').slice(0, 10) : '' } : lastMedia.none ? null : {
         title: lastMedia.title, artist: lastMedia.artist, status: lastMedia.status,
         appName: lastMedia.appName, appIcon: lastMedia.appIcon, artId: lastMedia.artId,
       },
       call: callState,
       ntfy: { server: cfg.ntfy.server, topic: cfg.ntfy.topic },
     }),
-    art: () => lastArt,
+    art: () => (innerMedia ? innerArt : lastArt),
     onHello: (name) => {
       if (cfg.phone.lastDevice !== name) { cfg.phone.lastDevice = name; saveConfigFile(); }
       island?.webContents.send('phone:hello', name);
     },
-    onMedia: (cmd) => { if (['toggle', 'next', 'prev', 'volup', 'voldown', 'mute'].includes(cmd)) mediaProc?.stdin.write(cmd + '\n'); },
+    onMedia: (cmd) => { if (['toggle', 'next', 'prev', 'volup', 'voldown', 'mute'].includes(cmd)) island?.webContents.send('media:remote', cmd); },
     onCall: (cmd) => island?.webContents.send('call:remote', cmd),
     onText: (text) => {
       if (/^https?:\/\/\S+$/i.test(text.trim())) {
@@ -1038,64 +1240,227 @@ async function phoneInfo() {
 ipcMain.handle('phone:info', () => phoneInfo());
 ipcMain.handle('phone:reset', () => { cfg.phone.token = crypto.randomBytes(16).toString('hex'); cfg.phone.lastDevice = ''; saveConfigFile(); return phoneInfo(); });
 
+const JARVIS_WIN = { backgroundColor: '#000000', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png') };
+const WEB_PART = 'persist:social'; // navegador, IAs e música dividem o login
+/** Links de aviso ("você está saindo…") do Google e do Outlook: vai direto ao destino. */
+function unwrapUrl(url) {
+  try {
+    const u = new URL(url);
+    if (/(^|\.)google\.com$/.test(u.hostname) && u.pathname === '/url') { const t = u.searchParams.get('q') || u.searchParams.get('url'); if (/^https?:/.test(t || '')) return t; }
+  } catch { /* about:blank */ }
+  return url;
+}
+const WEB_PARTS = Object.values(WEB_MODES).map((m) => m.part);
+/** De qual jeito de navegar é essa página ('' quando não é do navegador). Link aberto numa aba Tor continua no Tor. */
+function modeOf(wc) { try { return Object.keys(WEB_MODES).find((k) => wc.session === session.fromPartition(WEB_MODES[k].part)) || ''; } catch { return ''; } }
+/** Link de e-mail: abre a janela de escrever do e-mail web conectado. Sem conta no Jarvis, vai para o programa padrão. */
+function openMailto(url) {
+  const a = cfg.accounts.filter((x) => x.used && CATALOG[x.svc]?.compose).sort((x, y) => (x.svc === 'google') - (y.svc === 'google'))[0];
+  if (!a) return shell.openExternal(url);
+  const u = new URL(url), gm = a.svc === 'google', q = new URLSearchParams(), f = Object.fromEntries([...u.searchParams].map(([k, v]) => [k.toLowerCase(), v]));
+  let to = u.pathname; try { to = decodeURIComponent(to); } catch { /* usa como veio */ }
+  for (const [k, v] of [['to', [to, f.to].filter(Boolean).join(',')], ['cc', f.cc], ['bcc', f.bcc], [gm ? 'su' : 'subject', f.subject], ['body', f.body]]) if (v) q.set(k, v);
+  const win = new BrowserWindow({ ...JARVIS_WIN, width: 900, height: 760, minWidth: 360, minHeight: 480, title: a.name, webPreferences: { partition: a.part, contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  win.setAlwaysOnTop(true, 'screen-saver'); win.loadURL(CATALOG[a.svc].compose + q.toString().replace(/\+/g, '%20')).catch(() => {}); win.focus();
+}
+const webOpen = (url, background, mode) => island?.webContents.send('web:open', { url, background: !!background, mode: mode || '' });
 app.on('web-contents-created', (_e, wc) => {
-  wc.on('will-attach-webview', (_ev, prefs, params) => {
-    // o aviso de notificações só vale para WhatsApp e Teams
-    if (params.partition !== 'persist:social') prefs.preload = path.join(__dirname, 'webview-preload.js');
+  wc.on('will-attach-webview', (ev, prefs, params) => {
+    const acct = cfg.accounts.find((x) => x.part === params.partition);
+    const doc = params.partition === DOC_PART;
+    if (!acct && !doc && !WEB_PARTS.includes(params.partition)) return ev.preventDefault();
+    if (params.src && params.src !== 'about:blank' && !(doc ? /^jarvisdoc:/i : /^https?:/i).test(params.src)) return ev.preventDefault();
+    // o aviso de notificações só vale para as contas (chats e e-mails)
+    if (acct) prefs.preload = path.join(__dirname, 'webview-preload.js'); else delete prefs.preload;
     prefs.contextIsolation = true;
     prefs.nodeIntegration = false;
     prefs.backgroundThrottling = false;
   });
-  // Janelas do próprio WhatsApp/Teams (ex.: a janela da chamada) abrem no Jarvis;
-  // links para outros sites vão para o navegador padrão.
-  wc.setWindowOpenHandler(({ url }) => {
-    const svc = chatService(wc);
+  rtcPolicy(wc);
+  if (wc.getType() === 'webview') {
+    wc.on('context-menu', (_ev, p) => guestMenu(wc, p));
+    wc.on('will-navigate', (ev) => {
+      if (/^mailto:/i.test(ev.url)) { ev.preventDefault(); return openMailto(ev.url); }
+      // arquivo solto em cima de uma página abre numa aba; link da internet num documento vai para o navegador
+      if (/^file:/i.test(ev.url)) { ev.preventDefault(); try { island.webContents.send('docs:opened', docs.open(require('url').fileURLToPath(ev.url))); } catch { /* sumiu */ } }
+      else if (isDoc(wc) && !/^jarvisdoc:/i.test(ev.url)) { ev.preventDefault(); if (/^https?:/i.test(ev.url)) webOpen(ev.url); }
+    });
+    wc.on('before-input-event', (ev, k) => {
+      if (k.type !== 'keyDown' || !(isSocial(wc) || isDoc(wc))) return;
+      const key = k.key.toLowerCase(), ctrl = k.control && !k.alt && !k.meta;
+      const act = ctrl && key === 'tab' ? (k.shift ? 'prev' : 'next') : ctrl && !k.shift ? { t: 'new', w: 'close', l: 'address', r: 'reload' }[key] : key === 'f5' ? 'reload' : k.alt && key === 'arrowleft' ? 'back' : k.alt && key === 'arrowright' ? 'forward' : '';
+      if (act) { ev.preventDefault(); island.webContents.send('web:key', act); }
+    });
+  }
+  // Janelas do próprio serviço (ligação, escrever e-mail, login) abrem no Jarvis;
+  // os outros links viram uma aba do navegador do Jarvis.
+  wc.setWindowOpenHandler(({ url, disposition }) => {
+    url = unwrapUrl(url);
+    const acct = accountOf(wc), svc = acct && CATALOG[acct.svc];
+    const blank = url === 'about:blank' || url === '';
     let host = '';
     try { host = new URL(url).hostname; } catch { /* about:blank */ }
-    const own = svc && (url === 'about:blank' || url === '' || (svc === 'whatsapp' ? /(^|\.)whatsapp\.(com|net)$/.test(host) : /teams\.(microsoft|live)\.com$|(^|\.)microsoft\.com$|(^|\.)skype\.com$/.test(host)));
-    if (own) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 460, height: 760, minWidth: 360, minHeight: 480, backgroundColor: '#000000', autoHideMenuBar: true,
-          title: svc === 'whatsapp' ? 'Ligação do WhatsApp' : 'Teams', icon: path.join(__dirname, 'build', 'icon.png'),
-        },
-      };
+    if (acct && (blank || (svc.own ? svc.own.test(host) : acct.url && host === new URL(acct.url).hostname))) {
+      const mail = svc.group === 'mail';
+      return { action: 'allow', overrideBrowserWindowOptions: { ...JARVIS_WIN, width: mail ? 900 : 460, height: 760, minWidth: 360, minHeight: 480, title: acct.svc === 'whatsapp' ? 'Ligação do WhatsApp' : acct.name } };
     }
-    // Social: login (Google, Apple, Facebook…) abre numa janelinha do Jarvis, para a conta ficar salva aqui
-    if (isSocial(wc) && /^https:/.test(url)) {
-      return { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, backgroundColor: '#000000', autoHideMenuBar: true, title: 'Entrar', icon: path.join(__dirname, 'build', 'icon.png') } };
+    // login com Google, Apple, Microsoft… é um pop-up de verdade; link comum é aba
+    if (isSocial(wc) && (blank || /^https:/.test(url)) && disposition === 'new-window') {
+      return { action: 'allow', overrideBrowserWindowOptions: { ...JARVIS_WIN, width: 520, height: 720, title: 'Entrar' } };
     }
-    if (/^https?:/.test(url)) shell.openExternal(url);
+    if (/^https?:/.test(url)) webOpen(url, disposition === 'background-tab', modeOf(wc));
+    else if (/^mailto:/i.test(url)) openMailto(url);
+    else if (/^(tel|whatsapp|msteams|spotify):/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   wc.on('did-create-window', (win) => {
-    if (isSocial(wc)) {
-      loginWins.add(win);
-      win.setAlwaysOnTop(true, 'screen-saver');
-      win.focus();
-      win.on('closed', () => loginWins.delete(win));
+    const acct = accountOf(wc);
+    if (acct?.svc === 'whatsapp') {
+      waCallWin = win; waCallAcct = acct.id;
+      win.setAlwaysOnTop(false);
+      win.on('closed', () => { if (waCallWin === win) { waCallWin = null; island?.webContents.send('wa:callwin', false); } });
+      island?.webContents.send('wa:callwin', true);
       return;
     }
-    if (chatService(wc) !== 'whatsapp') return;
-    waCallWin = win;
-    win.setAlwaysOnTop(false);
-    win.on('closed', () => { if (waCallWin === win) { waCallWin = null; island?.webContents.send('wa:callwin', false); } });
-    island?.webContents.send('wa:callwin', true);
+    if (acct?.svc === 'teams') return;
+    loginWins.add(win);
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.focus();
+    win.on('closed', () => loginWins.delete(win));
   });
 });
-let waCallWin = null;
+/** Clique direito dentro dos sites: copiar, colar, abrir link. */
+function guestMenu(wc, p) {
+  const items = [];
+  if (p.linkURL && /^https?:/i.test(p.linkURL)) items.push({ label: 'Abrir em nova aba', click: () => webOpen(p.linkURL, false, modeOf(wc)) }, { label: 'Copiar link', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+  if (p.mediaType === 'image') items.push({ label: 'Copiar imagem', click: () => wc.copyImageAt(p.x, p.y) }, { type: 'separator' });
+  if (p.isEditable) items.push({ label: 'Recortar', role: 'cut', enabled: p.editFlags.canCut }, { label: 'Copiar', role: 'copy', enabled: p.editFlags.canCopy }, { label: 'Colar', role: 'paste', enabled: p.editFlags.canPaste }, { label: 'Selecionar tudo', role: 'selectAll' });
+  else if (p.selectionText.trim()) items.push({ label: 'Copiar', role: 'copy' });
+  if (!p.isEditable) items.push({ label: 'Voltar', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: 'Recarregar', click: () => wc.reload() });
+  Menu.buildFromTemplate(items).popup({ window: island });
+}
+let waCallWin = null, waCallAcct = 'whatsapp';
 const loginWins = new Set();
+function isDoc(wc) { try { return wc.session === session.fromPartition(DOC_PART); } catch { return false; } }
 function isSocial(wc) {
-  try { return wc.session === session.fromPartition('persist:social'); } catch { return false; }
+  return !!modeOf(wc);
 }
-function chatService(wc) {
-  try {
-    if (wc.session === session.fromPartition('persist:whatsapp')) return 'whatsapp';
-    if (wc.session === session.fromPartition('persist:teams')) return 'teams';
-  } catch { /* antes do app pronto */ }
-  return '';
+/** De qual conta é essa página (cada conta tem a própria sessão). */
+function accountOf(wc) {
+  try { return cfg.accounts.find((a) => wc.session === session.fromPartition(a.part)) || null; } catch { return null; /* antes do app pronto */ }
 }
+
+// ---------------------------------------------------------------- contas (vários WhatsApps, e-mails…)
+// Chats e e-mails: microfone, câmera, tela e alto-falante liberados (para ligações)
+const CHAT_PERMS = ['media', 'display-capture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'speaker-selection', 'idle-detection', 'window-management'];
+const readySessions = new Set();
+function setupAccountSession(part) {
+  if (readySessions.has(part)) return;
+  readySessions.add(part);
+  const ses = session.fromPartition(part);
+  ses.setPermissionRequestHandler((_wc, perm, cb) => cb(CHAT_PERMS.includes(perm)));
+  ses.setPermissionCheckHandler((_wc, perm) => CHAT_PERMS.includes(perm) || ['microphone', 'camera', 'audioCapture', 'videoCapture'].includes(perm));
+  // compartilhar tela: usa a tela principal
+  ses.setDisplayMediaRequestHandler(async (_req, cb) => {
+    const sources = await desktopCapturer.getSources({ types: ['screen'] });
+    cb(sources[0] ? { video: sources[0], audio: 'loopback' } : {});
+  });
+}
+// Navegador: qualquer site pode estar aberto, então microfone, câmera e local só com o seu "Permitir"
+const webGrants = {};
+// rastreadores mais comuns: barrados quando aparecem dentro do site de outra empresa
+const TRACKERS = /(^|\.)(doubleclick\.net|google-analytics\.com|googletagmanager\.com|googletagservices\.com|googlesyndication\.com|googleadservices\.com|adservice\.google\.com|connect\.facebook\.net|analytics\.tiktok\.com|ads-twitter\.com|analytics\.twitter\.com|bat\.bing\.com|clarity\.ms|hotjar\.com|criteo\.(com|net)|taboola\.com|outbrain\.com|scorecardresearch\.com|quantserve\.com|adnxs\.com|adsrvr\.org|rubiconproject\.com|pubmatic\.com|openx\.net|amazon-adsystem\.com|moatads\.com|demdex\.net|omtrdc\.net|bluekai\.com|krxd\.net|mixpanel\.com|segment\.(io|com)|fullstory\.com|mouseflow\.com|crazyegg\.com|newrelic\.com|nr-data\.net|branch\.io|appsflyer\.com|navdmp\.com|tailtarget\.com)$/i;
+const siteOf = (u) => { try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch { return ''; } };
+const DEAD_PROXY = { proxyRules: 'socks5://127.0.0.1:9', proxyBypassRules: '<-loopback>' };
+async function setupWebModes() {
+  for (const [k, m] of Object.entries(WEB_MODES)) {
+    const ses = session.fromPartition(m.part); setupWebSession(ses, k);
+    if (k === 'edge') ses.setUserAgent(UA + ' Edg/' + (UA.match(/Chrome\/(\d+)/) || [, '140'])[1] + '.0.0.0');
+    if (m.block) ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
+      let host = ''; try { host = new URL(d.url).hostname; } catch { /* segue */ }
+      cb({ cancel: d.resourceType !== 'mainFrame' && TRACKERS.test(host) && siteOf(d.webContents?.getURL() || d.referrer) !== siteOf(d.url) });
+    });
+  }
+  const ts = session.fromPartition(WEB_MODES.tor.part);
+  let torQueue = ts.setProxy(DEAD_PROXY); // sem Tor, sem internet nessas abas
+  tor.init({
+    dir: path.join(app.getPath('userData'), 'tor'), get: fetch,
+    onState: (s) => { torQueue = torQueue.then(async () => {
+      await ts.setProxy(s.state === 'ready' ? { ...DEAD_PROXY, proxyRules: 'socks5://127.0.0.1:' + s.port } : DEAD_PROXY);
+      if (s.state === 'ready' || s.state === 'error') await ts.closeAllConnections();
+      island?.webContents.send('tor:state', s);
+    }).catch(() => {}); },
+  });
+  await torQueue;
+}
+ipcMain.handle('tor:do', (_e, act, ok) => wrap(async () => (act === 'start' ? tor.start(!!ok) : tor.state())));
+ipcMain.handle('web:clear', async (_e, mode) => { // fechou a última aba privada: esquece tudo
+  const m = WEB_MODES[mode]; if (!m?.private) return;
+  const ses = session.fromPartition(m.part); await ses.clearStorageData().catch(() => {}); await ses.clearCache().catch(() => {});
+  for (const k in webGrants) if (k.startsWith(mode + '|')) delete webGrants[k];
+});
+ipcMain.handle('web:openin', (_e, k, url) => wrap(async () => browser.openIn(String(k), String(url))));
+function setupWebSession(ses, mode) {
+  const SAFE = ['fullscreen', 'clipboard-sanitized-write', 'pointerLock'];
+  const ASK = { media: 'usar o microfone ou a câmera', geolocation: 'saber sua localização', 'clipboard-read': 'ler o que você copiou' };
+  const originOf = (u) => { try { return new URL(u).origin; } catch { return ''; } };
+  ses.setPermissionRequestHandler(async (_wc, perm, cb, d) => {
+    if (SAFE.includes(perm)) return cb(true);
+    const origin = originOf(d.securityOrigin || d.requestingUrl);
+    if (!ASK[perm] || !origin || mode === 'tor') return cb(false);
+    const key = mode + '|' + perm + '|' + origin;
+    if (webGrants[key] === undefined) {
+      const r = await dialog.showMessageBox(island, { type: 'question', title: 'Jarvis', message: origin.replace(/^https?:\/\//, '') + ' quer ' + ASK[perm] + '.', buttons: ['Permitir', 'Bloquear'], defaultId: 1, cancelId: 1, noLink: true });
+      webGrants[key] = r.response === 0;
+    }
+    cb(webGrants[key]);
+  });
+  ses.setPermissionCheckHandler((_wc, perm, origin) => SAFE.includes(perm) || webGrants[mode + '|' + perm + '|' + originOf(origin)] === true);
+}
+ipcMain.handle('acct:add', (_e, { svc, name, url }) => wrap(async () => {
+  const c = CATALOG[svc];
+  if (!c) throw new Error('Serviço desconhecido.');
+  const a = { id: svc + '-' + newId(), svc, name: String(name || '').trim().slice(0, 30) || c.name, used: true };
+  if (c.custom) {
+    let u = String(url || '').trim();
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    try { if (!new URL(u).hostname.includes('.')) throw 0; } catch { throw new Error('Digite o endereço completo do site, por exemplo painel.suaempresa.com.br.'); }
+    a.url = u;
+  }
+  a.part = 'persist:' + a.id;
+  cfg.accounts.push(a); setupAccountSession(a.part); saveConfigFile();
+  return { config: publicConfig(), id: a.id };
+}));
+ipcMain.handle('acct:update', (_e, id, patch) => {
+  const a = cfg.accounts.find((x) => x.id === id);
+  if (a) {
+    if (patch.name !== undefined) a.name = String(patch.name).trim().slice(0, 30) || a.name;
+    if (patch.attendant !== undefined) a.attendant = String(patch.attendant).replace(/[*\r\n]/g, '').trim().slice(0, 40);
+    if (patch.used) a.used = true;
+    saveConfigFile();
+  }
+  return publicConfig();
+});
+ipcMain.handle('acct:order', (_e, ids) => { // troca só as contas da lista entre si; as outras ficam onde estão
+  const set = new Set(ids), next = ids.map((id) => cfg.accounts.find((a) => a.id === id));
+  if (set.size === ids.length && next.every(Boolean)) { let i = 0; cfg.accounts = cfg.accounts.map((a) => (set.has(a.id) ? next[i++] : a)); saveConfigFile(); }
+  return publicConfig();
+});
+ipcMain.handle('acct:remove', async (_e, id) => {
+  const a = cfg.accounts.find((x) => x.id === id);
+  if (a) {
+    cfg.accounts = cfg.accounts.filter((x) => x !== a); setKey('wallet:' + id, ''); wallet.forget(id); saveConfigFile();
+    await session.fromPartition(a.part).clearStorageData().catch(() => {}); // sai da conta neste PC
+  }
+  return publicConfig();
+});
+const browserInfo = {};
+ipcMain.handle('web:info', async (_e, mode) => {
+  const k = WEB_MODES[mode] ? mode : 'chrome', inst = browser.installed();
+  if (!mixIcons._web) { mixIcons._web = {}; const f = IS_WIN ? await getIcons(Object.values(inst).filter((x) => !/WindowsApps/i.test(x)), 64).catch(() => ({})) : {}; for (const b in inst) if (f[inst[b]]) mixIcons._web[b] = f[inst[b]]; }
+  return { ...(browserInfo[k] ||= await browser.info(k)), installed: Object.keys(inst), icons: mixIcons._web };
+});
+
 // Botões da chamada do WhatsApp Web (na janela da chamada ou na própria página)
 const WA_CALL_JS = String.raw`(async (act) => {
   const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -1117,21 +1482,22 @@ const WA_CALL_JS = String.raw`(async (act) => {
   const title = (document.title || '').replace(/^\(\d+\)\s*/, '').replace(/\s*[-|]\s*WhatsApp.*$/i, '').trim();
   return { ok, inCall: !!end, incoming: !end && !!accept, muted, video, canShare: !!share, title };
 })`;
-const waGuest = () => webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getType() === 'webview' && chatService(w) === 'whatsapp');
-/** Lê/aperta os botões da chamada do WhatsApp: na janela da chamada, se houver, senão na página (chamada recebida). */
-ipcMain.handle('wa:call', async (_e, act) => {
+const waGuests = () => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getType() === 'webview').map((wc) => ({ wc, acct: accountOf(wc) })).filter((x) => x.acct?.svc === 'whatsapp').map((x) => ({ wc: x.wc, acct: x.acct.id }));
+async function waRun(wc, act) {
+  try { return await Promise.race([wc.executeJavaScript(WA_CALL_JS + '(' + JSON.stringify(act) + ')', true), new Promise((res) => setTimeout(() => res(null), 2500))]); }
+  catch { return null; /* página ainda carregando */ }
+}
+/** Lê/aperta os botões da chamada do WhatsApp: na janela da chamada, se houver, senão na página (chamada recebida).
+ *  Primeiro acha qual conta está em ligação; só nela aperta o botão. */
+ipcMain.handle('wa:call', async (_e, act = 'state') => {
   const win = waCallWin && !waCallWin.isDestroyed() ? waCallWin : null;
   if (act === 'focus') { if (win) { win.show(); win.focus(); } return { ok: !!win, inCall: !!win }; }
-  const targets = [win?.webContents, waGuest()].filter(Boolean);
-  let best = { ok: false, inCall: false, incoming: false };
-  for (const wc of targets) {
-    try {
-      const r = await Promise.race([wc.executeJavaScript(`${WA_CALL_JS}(${JSON.stringify(act || 'state')})`, true), new Promise((res) => setTimeout(() => res(null), 2500))]);
-      if (r && (r.inCall || r.incoming)) return { ...r, window: wc === win?.webContents };
-      if (r) best = { ...best, ...r, ok: best.ok || r.ok };
-    } catch { /* página ainda carregando */ }
-  }
-  return { ...best, inCall: !!win || best.inCall, window: !!win };
+  const targets = [...(win ? [{ wc: win.webContents, acct: waCallAcct }] : []), ...waGuests()];
+  const states = await Promise.all(targets.map(async (t) => ({ ...t, r: await waRun(t.wc, 'state') })));
+  const hit = states.find((t) => t.r && (t.r.inCall || t.r.incoming));
+  if (!hit) return { ok: act === 'state', inCall: !!win, incoming: false, window: !!win, acct: waCallAcct };
+  const r = act === 'state' ? hit.r : await waRun(hit.wc, act) || { ...hit.r, ok: false };
+  return { ...r, window: hit.wc === win?.webContents, acct: hit.acct };
 });
 
 // ---------------------------------------------------------------- ipc gerais
@@ -1174,35 +1540,34 @@ ipcMain.on('open:external', (_e, url) => {
 ipcMain.on('app:quit', () => { quitting = true; app.quit(); });
 
 // ---------------------------------------------------------------- iniciar com o Windows
-// O .exe pede administrador; um item comum de inicialização mostraria o aviso do
-// UAC a cada login. Uma tarefa agendada com "privilégios mais altos" abre direto.
+// O Jarvis roda como usuário comum: o Windows não deixa arrastar nada para programas abertos como
+// administrador, e um navegador não deve ter esse poder. Quem precisa dele pede na hora (Sobre este PC, OpenVPN).
+const myExe = () => process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 function setAutostart(on) {
-  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
-  if (!IS_WIN) { try { lx.setAutostart(on, exe, app.isPackaged ? [] : [`"${app.getAppPath()}"`]); } catch { /* ignore */ } return; }
-  if (!app.isPackaged) {
-    app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: [app.getAppPath()] });
-    return;
-  }
-  const args = on
-    ? ['/Create', '/F', '/TN', 'Jarvis', '/SC', 'ONLOGON', '/RL', 'HIGHEST', '/DELAY', '0000:10', '/TR', `"\\"${exe}\\""`]
-    : ['/Delete', '/F', '/TN', 'Jarvis'];
-  // aspas no formato que o schtasks espera: /TR "\"C:\caminho com espaço\app.exe\""
-  spawn('schtasks.exe', args, { windowsHide: true, windowsVerbatimArguments: true }).on('exit', (code) => {
-    if (code !== 0 && on) app.setLoginItemSettings({ openAtLogin: true, path: exe });
-  });
+  if (!IS_WIN) { try { lx.setAutostart(on, myExe(), app.isPackaged ? [] : [`"${app.getAppPath()}"`]); } catch { /* ignore */ } return; }
+  if (!app.isPackaged) { app.setLoginItemSettings({ openAtLogin: on, path: process.execPath, args: [app.getAppPath()] }); return; }
+  // até a 1.0.16 era uma tarefa agendada que abria como administrador
+  execFile('schtasks.exe', ['/Delete', '/F', '/TN', 'Jarvis'], { windowsHide: true }, () => {});
+  app.setLoginItemSettings({ openAtLogin: on, path: myExe() });
 }
+/** Abre de novo como administrador (o Windows pergunta). Se a pessoa disser não, continua aberto como está. */
+ipcMain.handle('app:admin', () => wrap(() => new Promise((res, rej) => {
+  if (!IS_WIN || !app.isPackaged) return rej(new Error('Só funciona no Jarvis instalado, no Windows.'));
+  app.releaseSingleInstanceLock();
+  execFile('powershell.exe', ['-NoProfile', '-Command', `Start-Process -FilePath '${myExe().replace(/'/g, "''")}' -Verb RunAs`], { windowsHide: true }, (err) => {
+    if (err) { app.requestSingleInstanceLock(); return rej(new Error('O Windows não liberou o acesso de administrador.')); }
+    res({}); app.quit();
+  });
+})));
 
 // ---------------------------------------------------------------- ciclo de vida
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   loadConfig();
+  if (IS_WIN && app.isPackaged && cfg.autostart) setAutostart(true); // troca a tarefa antiga e acompanha o .exe se ele mudou de pasta
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'notifications', 'clipboard-sanitized-write'].includes(perm)));
-  // WhatsApp e Teams dentro do Jarvis: microfone, câmera, tela e alto-falante liberados (para ligações)
-  const CHAT_PERMS = ['media', 'display-capture', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'speaker-selection', 'idle-detection', 'window-management'];
-  for (const part of ['persist:whatsapp', 'persist:teams']) {
-    const ses = session.fromPartition(part);
-    ses.setPermissionRequestHandler((_wc, perm, cb) => cb(CHAT_PERMS.includes(perm)));
-    ses.setPermissionCheckHandler((_wc, perm) => CHAT_PERMS.includes(perm) || perm === 'microphone' || perm === 'camera' || perm === 'audioCapture' || perm === 'videoCapture');
-  }
+  cfg.accounts.forEach((a) => setupAccountSession(a.part));
+  await setupWebModes();
+  setupDocs();
   createIsland();
   createTray();
   if (!process.env.JARVIS_NOMEDIA) startMedia();
@@ -1211,20 +1576,16 @@ app.whenReady().then(() => {
   startPhone();
   if (!process.env.JARVIS_NOCALL) setTimeout(pollExternalCall, 5000);
   setTimeout(() => scanShortcutsCached().catch(() => {}), 20000); // deixa o “Importar atalhos” instantâneo
-  // compartilhar tela no Teams e no WhatsApp dentro do Jarvis: usa a tela principal
-  for (const part of ['persist:teams', 'persist:whatsapp']) {
-    session.fromPartition(part).setDisplayMediaRequestHandler(async (_req, cb) => {
-      const sources = await desktopCapturer.getSources({ types: ['screen'] });
-      cb(sources[0] ? { video: sources[0], audio: 'loopback' } : {});
-    });
-  }
   // apps antigos com ícone genérico: busca o ícone oficial de novo
   const old = cfg.apps.filter((a) => a.type === 'file' && (!a.icon || a.icon.length < 3000));
   if (old.length) getIcons(old.map((a) => a.path), 96).then((r) => { old.forEach((a) => { if (r[a.path]) a.icon = r[a.path]; }); saveConfigFile(); island?.webContents.send('apps:changed', cfg.apps); }).catch(() => {});
   globalShortcut.register('CommandOrControl+Alt+J', () => toggleExpand('toggle'));
-  globalShortcut.register('CommandOrControl+Alt+Space', () => island.webContents.send('voice:ptt'));
+  globalShortcut.register('CommandOrControl+Alt+Space', () => { if (!island.isVisible()) island.showInactive(); island.webContents.send('voice:ptt'); });
 });
 app.on('second-instance', () => toggleExpand('open'));
-app.on('before-quit', () => { quitting = true; mediaProc?.kill(); notifProc?.kill(); callProc?.kill(); ntfyAbort?.abort(); phoneSrv?.close(); });
+let vpnClosed = false;
+app.on('before-quit', (e) => {
+  if (!vpnClosed && vpn.active()) { e.preventDefault(); vpnClosed = true; vpn.closeAll().finally(() => app.quit()); return; } // não deixa túnel aberto sem controle
+  quitting = true; mediaProc?.kill(); notifProc?.kill(); callProc?.kill(); mixer.stop(); tor.stop(); ntfyAbort?.abort(); phoneSrv?.close(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {});

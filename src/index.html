@@ -62,14 +62,22 @@
     <nav id="nav"></nav>
     <main id="main">
       <header>
+        <div class="web-tabs" id="webTabs" hidden></div>
         <form id="cmdForm" class="cmdbar">
           <span class="ico" data-icon="search"></span>
           <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Pesquise ou dê um comando" title="Enter: pesquisar ou executar · Ctrl+Enter: perguntar ao bot">
           <button type="button" id="micBtn" class="mic" title="Falar (Ctrl+Alt+Espaço)"><span class="ico" data-icon="mic"></span></button>
         </form>
         <div class="status" id="status"></div>
-        <button type="button" class="hbtn" id="miniBtn"></button>
+        <div class="win-btns">
+          <button type="button" class="hbtn" id="mixBtn" title="Volume dos sites e programas" aria-expanded="false"></button>
+          <button type="button" class="hbtn" id="pinBtn"></button>
+          <button type="button" class="hbtn" id="maxBtn"></button>
+          <button type="button" class="hbtn" id="miniBtn"></button>
+          <button type="button" class="hbtn" id="hideBtn"></button>
+        </div>
       </header>
+      <div id="mixBox" hidden></div>
       <div class="callbar" id="callBar" hidden>
         <button type="button" class="call-app" id="cbApp" title="Abrir a chamada"><img id="cbLogo" alt=""></button>
         <span class="call-live"></span>
@@ -84,13 +92,17 @@
       </div>
 
       <section class="tab" data-tab="home">
-        <div class="greeting"><h1 id="greet"></h1><span id="greetDate"></span></div>
+        <div class="greeting"><div><h1 id="greet"></h1><span id="greetDate"></span></div><div class="inbox" id="homeInbox"></div></div>
+        <div class="ticker" id="homeMarket"></div>
         <div class="home-grid">
-          <div class="card" data-go="music"><div id="homeMusic"></div></div>
-          <div class="card" data-go="weather"><div id="homeWeather"></div></div>
-          <div class="card" data-go="notif"><h3>Notificações</h3><div id="homeNotif" class="list compact"></div></div>
-          <div class="card" data-go="apps"><h3>Apps</h3><div id="homeApps" class="tiles mini"></div></div>
+          <div class="panel"><div class="p-head"><h3>Hoje</h3><button type="button" class="link" data-ics>Ver agenda</button></div><div id="homeAgenda" class="p-body"></div></div>
+          <div class="panel" data-go="notif"><div class="p-head"><h3>Notificações</h3></div><div id="homeNotif" class="list compact p-body"></div></div>
+          <div class="side">
+            <div class="panel" data-go="weather"><div id="homeWeather"></div></div>
+            <div class="panel grow" data-go="music"><div id="homeMusic"></div></div>
+          </div>
         </div>
+        <div id="homeApps" class="dock"></div>
       </section>
 
       <section class="tab" data-tab="music">
@@ -108,7 +120,9 @@
               <button data-media="next" title="Próxima"></button>
             </div>
           </div>
+          <div class="m-player"><button type="button" class="btn ghost small" id="playerBtn" hidden></button></div>
         </div>
+        <div id="musicFind">
         <form id="musicSearch" class="field-row">
           <input id="musicQ" placeholder="Buscar uma música ou artista" autocomplete="off" spellcheck="false">
           <div class="seg" id="musicSrc">
@@ -117,35 +131,94 @@
           </div>
         </form>
         <div id="musicResults" class="m-results"></div>
+        </div>
+        <div class="player-slot" id="playerSlot" hidden><button type="button" class="btn ghost small" id="playerStop">Parar e fechar o player</button></div>
       </section>
 
-      <section class="tab" data-tab="social">
-        <div class="chat-bar">
-          <div class="seg" id="socialSeg">
-            <button data-social="tiktok"><img class="svc" data-svc="tiktok" alt="">TikTok</button>
-            <button data-social="shorts"><img class="svc" data-svc="youtube" alt="">Shorts</button>
-            <button data-social="youtube"><img class="svc" data-svc="youtube" alt="">YouTube</button>
-            <button data-social="instagram"><img class="svc" data-svc="instagram" alt="">Instagram</button>
-            <button data-social="x"><img class="svc" data-svc="x" alt="">X</button>
-          </div>
-          <span class="hint" id="socialHint"></span>
-          <button class="btn ghost" id="socialBack" title="Voltar"></button>
-          <button class="btn ghost" id="socialReload" title="Recarregar"></button>
-          <button class="btn ghost" id="socialExt" title="Abrir no navegador"></button>
+      <section class="tab" data-tab="web">
+        <div class="web-bar">
+          <button type="button" class="hbtn" id="webBack" title="Voltar (Alt+←)"></button>
+          <button type="button" class="hbtn" id="webFwd" title="Avançar (Alt+→)"></button>
+          <button type="button" class="hbtn" id="webReload" title="Recarregar (F5)"></button>
+          <button type="button" class="mode-btn" id="modeBtn" title="Escolher o navegador desta aba" aria-expanded="false"></button>
+          <form id="webAddrForm"><input id="webAddr" autocomplete="off" spellcheck="false" placeholder="Digite um endereço ou pesquise no Google" aria-label="Endereço"></form>
+          <button type="button" class="hbtn" id="webExt"></button>
+          <button type="button" class="hbtn" id="webSideBtn" title="Resumo da pesquisa"></button>
         </div>
-        <div class="chat-slot" id="socialSlot"></div>
+        <div id="modeBox" hidden></div>
+        <div class="web-body">
+          <div class="chat-slot" id="webSlot"><div class="web-start" id="torView" hidden></div><div class="web-start" id="webStart"><div class="web-local"><button type="button" class="btn ghost small" data-pick-doc="">Abrir documentos</button><button type="button" class="btn ghost small" data-pick-doc="1">Abrir projeto ou pasta</button><span class="muted small">ou arraste para cá</span></div><div class="tiles" id="startTiles"></div><div id="startBook"></div></div></div>
+          <aside id="webSide" hidden><div id="searchOut"><p class="muted">Pesquise na barra do canto: o resumo com as fontes aparece aqui.</p></div></aside>
+        </div>
       </section>
 
       <section class="tab" data-tab="chat">
         <div class="chat-bar">
-          <div class="seg" id="chatSeg">
-            <button data-chat-tab="whatsapp"><img class="svc" data-svc="whatsapp" alt="">WhatsApp<span class="count" id="unreadWa"></span></button>
-            <button data-chat-tab="teams"><img class="svc" data-svc="teams" alt="">Teams<span class="count" id="unreadTeams"></span></button>
-          </div>
+          <div class="seg scroll" id="chatSeg"></div>
+          <button type="button" class="hbtn" id="chatAdd" title="Adicionar conta"></button>
           <span class="hint" id="chatHint"></span>
-          <button class="btn ghost" id="chatReload" title="Recarregar"><span class="ico" data-icon="refresh"></span></button>
+          <button type="button" class="hbtn" id="chatEdit" title="Nome e opções desta conta"></button>
+          <button type="button" class="hbtn" id="chatReload" title="Recarregar"></button>
         </div>
+        <div class="acct-form" id="chatForm" hidden></div>
         <div class="chat-slot" id="chatSlot"></div>
+      </section>
+
+      <section class="tab" data-tab="mail">
+        <div class="chat-bar">
+          <div class="seg scroll" id="mailSeg"></div>
+          <button type="button" class="hbtn" id="mailAdd" title="Adicionar conta"></button>
+          <span class="hint"></span><div class="seg" id="mailViews"></div>
+          <button type="button" class="hbtn" id="mailEdit" title="Nome e opções desta conta"></button>
+          <button type="button" class="hbtn" id="mailReload" title="Recarregar"></button>
+        </div>
+        <div class="acct-form" id="mailForm" hidden></div>
+        <div class="chat-slot" id="mailSlot"></div>
+        <div class="ics" id="icsView" hidden>
+          <div class="ics-list" id="icsList"></div>
+          <div class="ics-side">
+            <h3>Agendas conectadas</h3>
+            <div class="list" id="icsCals"></div>
+            <form id="icsForm" class="acct-fields">
+              <label>Nome<input name="name" maxlength="40" placeholder="ex.: Trabalho"></label>
+              <label>Link iCal da agenda<input name="url" placeholder="https://…/basic.ics" required spellcheck="false"></label>
+              <button class="btn primary" type="submit">Conectar</button>
+              <span class="err" id="icsErr" role="alert"></span>
+            </form>
+            <p class="muted small"><b>Google:</b> Configurações da agenda › Integrar agenda › Endereço secreto no formato iCal.</p>
+            <p class="muted small"><b>Outlook:</b> Configurações › Calendário › Calendários compartilhados › Publicar um calendário › link ICS.</p>
+            <p class="muted small">O link fica guardado só neste PC. Com ele, o Jarvis mostra os compromissos na tela inicial e avisa 10 minutos antes.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" data-tab="market">
+        <div class="chat-bar">
+          <div class="seg scroll" id="moneySeg"></div>
+          <button type="button" class="hbtn" id="moneyAdd" title="Adicionar conta"></button>
+          <span class="hint"></span><button type="button" class="hbtn" id="moneyEdit" title="Nome e opções desta conta"></button>
+          <button type="button" class="hbtn" id="moneyReload" title="Recarregar"></button>
+        </div>
+        <div class="acct-form" id="moneyForm" hidden></div>
+        <div class="chat-slot" id="moneySlot" hidden></div>
+        <div id="mkView">
+          <div class="wallet-head"><h3>Carteira</h3><button type="button" class="hbtn" id="eyeBtn"></button><div id="walletSum"></div></div>
+          <div id="walletCards"></div>
+          <div class="mk">
+            <div class="mk-side">
+              <form id="mkForm"><input id="mkQ" placeholder="Adicionar ação, moeda ou índice" autocomplete="off" spellcheck="false"></form>
+              <div id="mkFind" hidden></div>
+              <div id="mkList"></div>
+            </div>
+            <div class="mk-main">
+              <div class="mk-top"><div id="mkHead"></div><div class="seg" id="mkRange"><button type="button" data-range="1d">1D</button><button type="button" data-range="5d">5D</button><button type="button" data-range="1mo">1M</button><button type="button" data-range="6mo">6M</button><button type="button" data-range="1y">1A</button></div></div>
+              <div id="mkChart"></div>
+              <div id="mkRef"></div>
+              <div id="mkStats"></div>
+            </div>
+          </div>
+          <div id="mkAt"></div>
+        </div>
       </section>
 
       <section class="tab" data-tab="notif">
@@ -175,16 +248,41 @@
       <section class="tab" data-tab="weather"><div id="weatherFull"></div></section>
 
       <section class="tab" data-tab="bot">
-        <div class="row between">
-          <button type="button" class="bot-who" id="botWho" title="Trocar de bot"></button>
-          <button class="btn ghost small" id="botClear">Nova conversa</button>
+        <div class="chat-bar">
+          <div class="seg scroll" id="aiSeg"></div><span class="hint"></span>
+          <button type="button" class="btn ghost small" id="aiNew"></button>
+          <button type="button" class="hbtn" id="aiReload" title="Recarregar"></button>
         </div>
-        <div id="botConnect" class="bot-connect" hidden></div>
-        <div id="botLog" class="bot-log"></div>
-        <form id="botForm" class="field-row">
-          <input id="botInput" placeholder="Escreva uma mensagem">
-          <button class="btn primary" type="submit">Enviar</button>
-        </form>
+        <div class="chat-slot" id="aiSlot"></div>
+        <div id="jarvisBot" hidden>
+          <div class="row between">
+            <button type="button" class="bot-who" id="botWho" title="Trocar de bot"></button>
+            <button class="btn ghost small" id="botClear">Nova conversa</button>
+          </div>
+          <div id="botConnect" class="bot-connect" hidden></div>
+          <div id="botLog" class="bot-log"></div>
+          <form id="botForm" class="field-row">
+            <input id="botInput" placeholder="Escreva uma mensagem">
+            <button class="btn primary" type="submit">Enviar</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="tab" data-tab="notes">
+        <div class="chat-bar">
+          <div class="seg scroll" id="noteSeg"></div><span class="hint"></span>
+          <button type="button" class="hbtn" id="noteReload" title="Recarregar"></button>
+        </div>
+        <div class="chat-slot" id="noteSlot"></div>
+        <div id="nbView" hidden></div>
+      </section>
+
+      <section class="tab" data-tab="vpn">
+        <div id="vpnMissing" class="panel vpn-missing" hidden><h3>Falta o OpenVPN neste PC</h3><p class="muted">O Jarvis usa o cliente oficial e gratuito do OpenVPN para abrir as conexões.</p><div class="row"><button type="button" class="btn primary" data-vpn-install>Instalar o OpenVPN</button><a class="link" data-url="https://openvpn.net/community-downloads/">Baixar no site oficial</a></div></div>
+        <div id="vpnTop"></div>
+        <div class="vpn-hd"><h3>VPNs de clientes <span class="muted" id="vpnCount"></span></h3><input id="vpnQ" class="vpn-find" placeholder="Filtrar" autocomplete="off" spellcheck="false" aria-label="Filtrar VPNs"><button type="button" class="btn small" id="vpnImport">Importar .ovpn</button></div>
+        <div id="vpnMsg"></div>
+        <div id="vpnList"></div>
       </section>
 
       <section class="tab" data-tab="bt">
@@ -219,8 +317,6 @@
           <div class="sheet-body" id="importList"></div>
         </div>
       </section>
-
-      <section class="tab" data-tab="search"><div id="searchOut"><p class="muted">Digite na barra acima e aperte Enter.</p></div></section>
 
       <section class="tab" data-tab="about">
         <div class="about-hero">
@@ -273,27 +369,20 @@
         </form>
       </section>
 
-      <!-- TikTok, YouTube e Instagram: criados só quando abertos -->
-      <div id="socialHost">
-        <div class="phone-ctl" id="phoneCtl">
-          <button class="pbtn" id="shortPrev" title="Anterior (↑)"></button>
-          <button class="pbtn" id="shortNext" title="Próximo (↓)"></button>
-          <button class="pbtn auto" id="shortAuto" title="Rolar sozinho quando o vídeo acabar"></button>
-          <span class="pctl-label" id="shortAutoLbl">Auto</span>
-        </div>
-      </div>
-
-      <!-- WhatsApp e Teams ficam vivos aqui (fora das abas) para não recarregar -->
-      <div id="chatHost">
-        <webview data-svc="whatsapp" src="https://web.whatsapp.com/" partition="persist:whatsapp" allowpopups></webview>
-        <webview data-svc="teams" src="https://teams.microsoft.com/v2/" partition="persist:teams" allowpopups></webview>
-      </div>
+      <!-- todas as páginas ficam vivas aqui (fora das abas) para não recarregar -->
+      <div id="guestHost"></div>
     </main>
   </div>
 
-  <div id="dropHint">Solte para adicionar</div>
+  <div id="dropHint"></div>
 </div>
+<script src="catalog.js"></script>
 <script src="voice.js"></script>
 <script src="renderer.js"></script>
+<script src="pages.js"></script>
+<script src="finance.js"></script>
+<script src="notebooks.js"></script>
+<script src="tools.js"></script>
+<script src="start.js"></script>
 </body>
 </html>

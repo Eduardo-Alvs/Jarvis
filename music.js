@@ -1,7 +1,7 @@
 // Busca de músicas: YouTube Music (sem conta) e Spotify (conta própria via OAuth PKCE).
 const http = require('http');
 const crypto = require('crypto');
-const { shell, app } = require('electron');
+const { shell } = require('electron');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const SP_PORT = 47802;
@@ -43,7 +43,8 @@ async function ytmSearch(q) {
   walk(j);
   return out;
 }
-function ytmPlay(id) { shell.openExternal('https://music.youtube.com/watch?v=' + encodeURIComponent(id)); return { via: 'browser' }; }
+// toca no player de dentro do Jarvis (a ilha carrega a página; nada abre no navegador)
+function ytmPlay(id) { return { via: 'inner', id }; }
 
 // ---------------------------------------------------------------- Spotify
 let spAccess = '', spAccessExp = 0, authServer = null;
@@ -126,34 +127,18 @@ async function spSearch(q) {
     };
   });
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function openSpotifyTrack(id) {
-  const hasApp = !!app.getApplicationNameForProtocol('spotify://');
-  shell.openExternal(hasApp ? 'spotify:track:' + id : 'https://open.spotify.com/track/' + id);
-  return hasApp;
-}
 async function spPlay(id) {
-  const uri = 'spotify:track:' + id;
-  // Premium: toca direto num aparelho ativo; sem aparelho, abre o app e tenta de novo.
-  let r = await spApi('PUT', '/me/player/play', { uris: [uri] });
-  if (r.status === 204 || r.ok) return { via: 'spotify' };
+  // Premium com o Spotify aberto em algum aparelho: toca direto nele.
+  const body = { uris: ['spotify:track:' + id] };
+  let r = await spApi('PUT', '/me/player/play', body);
   if (r.status === 404) {
-    openSpotifyTrack(id);
-    for (let i = 0; i < 8; i++) {
-      await sleep(1000);
-      const d = await spApi('GET', '/me/player/devices');
-      const dev = (d.data.devices || []).find((x) => !x.is_restricted);
-      if (dev) {
-        r = await spApi('PUT', '/me/player/play?device_id=' + dev.id, { uris: [uri] });
-        if (r.status === 204 || r.ok) return { via: 'spotify' };
-        break;
-      }
-    }
-    return { via: 'open' };
+    const d = await spApi('GET', '/me/player/devices');
+    const dev = (d.data.devices || []).find((x) => !x.is_restricted);
+    if (dev) r = await spApi('PUT', '/me/player/play?device_id=' + dev.id, body);
   }
-  // 403 = conta gratuita: o Spotify não deixa apps controlarem; abre a música no app.
-  openSpotifyTrack(id);
-  return { via: 'open', free: r.status === 403 };
+  if (r.ok) return { via: 'spotify' };
+  // Conta gratuita ou Spotify fechado: a ilha toca a mesma música no player do Jarvis.
+  return { via: 'match' };
 }
 
 module.exports = {
