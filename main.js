@@ -144,6 +144,14 @@ ipcMain.on('island:attention', (_e, urgent) => {
 });
 const PAD = 14, TOP = 6;
 
+let wheelAt = 0;
+/** Zoom da página aberta: Ctrl com +, − ou 0, e Ctrl com a roda do mouse. */
+function zoomKeys(ev, k) {
+  if (k.type !== 'keyDown' || !k.control || k.alt || k.meta) return;
+  const dir = /^(\+|=|Add)$/.test(k.key) || k.code === 'NumpadAdd' ? 1 : /^(-|_|Subtract)$/.test(k.key) || k.code === 'NumpadSubtract' ? -1 : k.key === '0' ? 0 : null;
+  if (dir === null) return;
+  ev.preventDefault(); island.webContents.send('web:zoom', dir);
+}
 function createIsland() {
   island = new BrowserWindow({
     width: 260, height: 70, frame: false, transparent: true, resizable: true,
@@ -166,6 +174,9 @@ function createIsland() {
   screen.on('display-metrics-changed', () => { keepPlaced(true); island.webContents.send('island:remeasure'); });
   screen.on('display-removed', () => keepPlaced(true));
   island.loadFile(path.join(__dirname, 'src', 'index.html'));
+  // Ctrl + e Ctrl − são da página aberta; a interface do Jarvis fica sempre no tamanho certo
+  island.webContents.on('did-finish-load', () => island.webContents.setZoomFactor(1));
+  island.webContents.on('before-input-event', zoomKeys);
   island.once('ready-to-show', () => { resizeIsland(220, 38); island.showInactive(); });
   // Foco indo para o WhatsApp/Teams de dentro da ilha também dispara "blur" na janela:
   // só avisa a ilha quando o foco saiu de verdade para outro programa.
@@ -1320,6 +1331,8 @@ app.on('web-contents-created', (_e, wc) => {
   rtcPolicy(wc);
   if (wc.getType() === 'webview') {
     wc.on('context-menu', (_ev, p) => guestMenu(wc, p));
+    wc.on('before-input-event', zoomKeys);
+    wc.on('zoom-changed', (_ev, d) => { const t = Date.now(); if (t - wheelAt < 70) return; wheelAt = t; island.webContents.send('web:zoom', d === 'in' ? 1 : -1); }); // a roda avisa em dobro
     wc.on('will-navigate', (ev) => {
       if (/^mailto:/i.test(ev.url)) { ev.preventDefault(); return openMailto(ev.url); }
       // arquivo solto em cima de uma página abre numa aba; link da internet num documento vai para o navegador

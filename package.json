@@ -1,6 +1,6 @@
 {
   "name": "jarvis",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Jarvis - ilha dinâmica para Windows e Linux: música, chats, ligações do Teams, notificações do celular, clima, bots de IA, apps e pesquisa com resumo.",
   "main": "main.js",
   "private": true,

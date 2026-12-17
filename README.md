@@ -51,7 +51,7 @@ As mensagens do WhatsApp e do Teams chegam como um balão na ilha, com um campo 
 <img src="docs/resposta.png" alt="Resposta rápida a uma mensagem">
 
 ### Navegador
-Abas de verdade dentro do painel. Em cada aba você escolhe como navegar: **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Arraste links, documentos e pastas de projeto para abrir ali mesmo. Fixe as abas que você usa sempre (clique direito na aba ou no alfinete da barra): elas ficam no começo e voltam quando o Jarvis abre. Arraste as abas para mudar a ordem.
+Abas de verdade dentro do painel. Em cada aba você escolhe como navegar: **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Arraste links, documentos e pastas de projeto para abrir ali mesmo. Fixe as abas que você usa sempre (clique direito na aba ou no alfinete da barra): elas ficam no começo e voltam quando o Jarvis abre. Arraste as abas para mudar a ordem. As páginas se ajustam ao tamanho do painel, e o zoom (Ctrl +, Ctrl − ou Ctrl com a roda do mouse) fica guardado por site.
 
 ### Espaço de trabalho e acesso remoto
 Com o alfinete do topo, o painel fica aberto como uma janela comum: os outros programas podem ficar por cima dele. Arraste pelo topo para levá-lo para os lados; clique duplo maximiza. O botão **Conectar** pede o ID e abre **AnyDesk**, **TeamViewer**, **RustDesk** ou **Área de Trabalho Remota** já naquele computador, com a lista dos últimos. Senhas não passam pelo Jarvis.

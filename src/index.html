@@ -146,6 +146,7 @@
           <button type="button" class="hbtn" id="webReload" title="Recarregar (F5)"></button>
           <button type="button" class="mode-btn" id="modeBtn" title="Escolher o navegador desta aba" aria-expanded="false"></button>
           <form id="webAddrForm"><input id="webAddr" autocomplete="off" spellcheck="false" placeholder="Digite um endereço ou pesquise no Google" aria-label="Endereço"></form>
+          <div class="zoom" id="webZoom"><button type="button" data-zoom="-1" title="Diminuir (Ctrl −)" aria-label="Diminuir a página">−</button><button type="button" data-zoom="0" id="zoomPct" title="Voltar a 100% (Ctrl 0)">100%</button><button type="button" data-zoom="1" title="Aumentar (Ctrl +)" aria-label="Aumentar a página">+</button></div>
           <button type="button" class="hbtn" id="webPin"></button>
           <button type="button" class="hbtn" id="webExt"></button>
           <button type="button" class="hbtn" id="webSideBtn" title="Resumo da pesquisa"></button>
@@ -376,6 +377,7 @@
 
       <!-- todas as páginas ficam vivas aqui (fora das abas) para não recarregar -->
       <div id="guestHost"></div>
+      <div id="zoomTip" role="status" hidden></div>
     </main>
   </div>
 

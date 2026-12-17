@@ -19,11 +19,47 @@ function makeGuest(part, url, { autoplay, doc } = {}) {
   if (autoplay) el.setAttribute('webpreferences', 'autoplayPolicy=no-user-gesture-required');
   el.src = url;
   el.addEventListener('dom-ready', () => el.insertCSS(GUEST_CSS).catch(() => {}));
+  for (const ev of ['dom-ready', 'did-navigate']) el.addEventListener(ev, () => applyZoom(el, true)); // o Chromium volta a 100% quando o site muda
   el.addEventListener('enter-html-full-screen', () => { guestFull = el; placeChat(); });
   el.addEventListener('leave-html-full-screen', () => { guestFull = null; placeChat(); });
   guestHost.append(el);
   return el;
 }
+// ---- tamanho da página: acompanha a largura do painel, e o zoom escolhido vale por cima
+const FIT_W = 1280, ZOOMS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+let zooms = {}; try { zooms = JSON.parse(localStorage.getItem('zooms') || '{}'); } catch { /* começa vazio */ }
+/** Guarda por conta, por IA ou por site (no navegador). */
+function zoomKey(el) {
+  const a = Object.keys(wv).find((k) => wv[k] === el); if (a) return 'a:' + a;
+  const ai = Object.keys(aiWv).find((k) => aiWv[k] === el); if (ai) return 'ai:' + ai;
+  const t = webTabs.find((x) => x.el === el); let u = t?.url || ''; try { u = el.getURL() || u; } catch { /* carregando */ }
+  if (t) { try { return 'h:' + (new URL(u).hostname || 'doc'); } catch { return 'h:doc'; } }
+  return 'p:' + el.getAttribute('partition');
+}
+const zoomOf = (el) => zooms[zoomKey(el)] || 1;
+/** Sites de computador são desenhados para ~1280 px: no painel menor, a página encolhe inteira em vez de cortar. */
+function fitOf(el) {
+  const t = webTabs.find((x) => x.el === el), wide = t ? !t.doc : accts.some((a) => wv[a.id] === el && CATALOG[a.svc].group === 'money');
+  return wide ? Math.max(0.6, Math.min(1, guestHost.offsetWidth / FIT_W)) : 1;
+}
+function applyZoom(el, again) {
+  if (!el) return; const z = Math.max(0.3, Math.round(fitOf(el) * zoomOf(el) * 100) / 100);
+  if (!again && el.__z === z) return;
+  try { el.setZoomFactor(z); el.__z = z; } catch { /* ainda sem página: o dom-ready aplica */ }
+}
+let zoomT = 0;
+function zoomBy(dir) {
+  const el = state === 'expanded' && currentGuest()?.[0]; if (!el) return;
+  const cur = zoomOf(el), k = zoomKey(el), priv = webTabs.some((t) => t.el === el && WEB_MODES[t.mode]?.private);
+  const z = !dir ? 1 : dir > 0 ? ZOOMS.find((x) => x > cur + 0.01) || 3 : [...ZOOMS].reverse().find((x) => x < cur - 0.01) || 0.5;
+  if (z === 1) delete zooms[k]; else zooms[k] = z;
+  if (!priv) localStorage.setItem('zooms', JSON.stringify(zooms)); // aba privada não deixa o endereço guardado
+  applyZoom(el); renderZoom();
+  if (currentTab !== 'web') { $('#zoomTip').textContent = `Zoom ${Math.round(z * 100)}%`; $('#zoomTip').hidden = false; clearTimeout(zoomT); zoomT = setTimeout(() => { $('#zoomTip').hidden = true; }, 1100); }
+}
+function renderZoom() { const el = activeWeb()?.el; $('#zoomPct').textContent = Math.round((el ? zoomOf(el) : 1) * 100) + '%'; $$('#webZoom button').forEach((b) => { b.disabled = !el; }); }
+$('#webZoom').addEventListener('click', (e) => { const b = e.target.closest('[data-zoom]'); if (b) zoomBy(+b.dataset.zoom); });
+jarvis.onZoom(zoomBy);
 /** Página e espaço da aba atual; null quando a aba mostra conteúdo do próprio Jarvis. */
 function currentGuest() {
   const g = GROUP_OF_TAB[currentTab];
@@ -43,6 +79,7 @@ function placeChat() {
     const full = guestFull === el, r = (full ? $('#island') : g[1]).getBoundingClientRect(), main = $('#main').getBoundingClientRect();
     guestHost.classList.toggle('full', full);
     if (r.width > 0) Object.assign(guestHost.style, { left: r.left - main.left + 'px', top: r.top - main.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    applyZoom(el);
   });
 }
 ['#chatSlot', '#mailSlot', '#moneySlot', '#aiSlot', '#webSlot', '#playerSlot', '#noteSlot'].forEach((s) => new ResizeObserver(placeChat).observe($(s)));
@@ -487,6 +524,7 @@ function renderWebBar() {
   fillRow($('#modeBtn'), modeIcon(t.mode) + icon('down')); $('#modeBtn').hidden = isDocUrl(t.url);
   $('#webAddr').placeholder = `Digite um endereço ou pesquise no ${WEB_MODES[t.mode].engine}`;
   if (document.activeElement !== $('#webAddr')) $('#webAddr').value = isDocUrl(t.url) ? t.path || '' : t.url;
+  renderZoom();
   $('#webExt').title = isDocUrl(t.url) ? 'Abrir no programa padrão' : `Abrir esta página no ${webInfo.name || 'navegador padrão'}`;
 }
 $('#webTabs').addEventListener('click', (e) => {

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   onTor: on('tor:state'),
   onWebOpen: on('web:open'),
   onWebKey: on('web:key'),
+  onZoom: on('web:zoom'),
   innerMedia: (m) => ipcRenderer.send('media:inner', m),
   onMediaRemote: on('media:remote'),
 
