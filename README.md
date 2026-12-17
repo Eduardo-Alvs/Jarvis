@@ -19,97 +19,77 @@ Navegador, chats, e-mails, agenda, música, VPN, notas, IA e comandos de voz, se
   <img src="https://img.shields.io/badge/licença-MIT-f3d3a6?style=flat-square&labelColor=151518" alt="Licença MIT">
 </p>
 
-<p align="center"><img src="docs/hero.png" alt="O painel do Jarvis aberto no topo da tela"></p>
+<p align="center"><a href="#como-funciona">Como funciona</a> · <a href="#o-que-dá-para-fazer">Recursos</a> · <a href="#instalar">Instalar</a> · <a href="#atalhos">Atalhos</a> · <a href="#limitações">Limitações</a></p>
+
+<p align="center"><img src="docs/inicio.webp" alt="Tela inicial do Jarvis: contas, saldo, cotações, agenda, notificações, clima e música"></p>
 
 ## Como funciona
 
-O Jarvis fica sempre por cima de todos os apps, numa barrinha no topo da tela. Ela muda conforme o que está acontecendo: mostra a música, abre um balão quando chega mensagem, vira o controle da ligação durante uma reunião. Passe o mouse ou clique para abrir o painel completo.
+O Jarvis fica numa barrinha no topo da tela. Ela muda com o que está acontecendo: mostra a música, abre um balão quando chega mensagem e vira o controle durante uma ligação. Um clique abre o painel completo.
 
-<p align="center"><img src="docs/como-funciona.webp" width="820" alt="Animação: barra recolhida, player de música, resposta rápida, ligação, painel e modo bolinha"></p>
+<p align="center"><img src="docs/como-funciona.webp" width="820" alt="Animação: barra recolhida, player de música, resposta rápida, chamada recebida, controle da ligação e painel aberto"></p>
 
 - **Está na frente de algo?** Segure e arraste a ilha para os lados. Dois cliques a trazem de volta para o centro.
-- **Quer que fique aberto?** O alfinete fixa o painel, e o botão ao lado maximiza.
-- **Quer ainda mais discreto?** Dá para virar uma bolinha no canto da tela ou esconder de vez (volta pelo ícone da bandeja ou com `Ctrl+Alt+J`).
+- **Vai trabalhar nele?** O alfinete mantém o painel aberto como uma janela comum, e os outros programas podem ficar por cima.
+- **Quer mais discreto?** Vire uma bolinha no canto da tela ou esconda de vez. Ele volta com `Ctrl+Alt+J` ou pelo ícone da bandeja.
 
 ## O que dá para fazer
+
+### Responder, atender e ouvir sem sair do que está fazendo
+
+Responda mensagens do WhatsApp e do Teams no próprio balão. Atenda e controle a ligação: microfone, câmera, tela e desligar. A música toca dentro do Jarvis, sem abrir o navegador.
+
+<p align="center"><img src="docs/ilha.webp" alt="A ilha mostrando música, resposta rápida, chamada recebida e controle da ligação"></p>
+
+### Navegar do seu jeito
+
+Cada aba pode se comportar como **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Fixe as abas do dia a dia, arraste para mudar a ordem e solte links, documentos e pastas ali dentro. As páginas se ajustam ao painel, e o zoom fica guardado por site.
+
+<p align="center"><img src="docs/navegador.webp" alt="Navegador do Jarvis com abas fixas e a escolha do modo de navegação"></p>
 
 <table>
 <tr>
 <td width="50%" valign="top">
-
-### Música
-Toca dentro do Jarvis, sem abrir o navegador. Também mostra o que toca em outros apps e sites, com o ícone do serviço, capa, progresso e controles. Passe o mouse para ver o player no estilo da tela de bloqueio do iPhone.
-
-<img src="docs/player.png" alt="Player de música">
-
+<img src="docs/conectar.webp" alt="Conectar a outro computador pelo ID">
+<h3>Conectar a outro computador</h3>
+Digite o ID e escolha <b>AnyDesk</b>, <b>TeamViewer</b>, <b>RustDesk</b> ou <b>Área de Trabalho Remota</b>. Os últimos ficam na lista. Senhas não passam pelo Jarvis.
 </td>
 <td width="50%" valign="top">
-
-### Responder sem abrir nada
-As mensagens do WhatsApp e do Teams chegam como um balão na ilha, com um campo para responder ali mesmo.
-
-<img src="docs/resposta.png" alt="Resposta rápida a uma mensagem">
-
-### Navegador
-Abas de verdade dentro do painel. Em cada aba você escolhe como navegar: **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Arraste links, documentos e pastas de projeto para abrir ali mesmo. Fixe as abas que você usa sempre (clique direito na aba ou no alfinete da barra): elas ficam no começo e voltam quando o Jarvis abre. Arraste as abas para mudar a ordem. As páginas se ajustam ao tamanho do painel, e o zoom (Ctrl +, Ctrl − ou Ctrl com a roda do mouse) fica guardado por site.
-
-### Espaço de trabalho e acesso remoto
-Com o alfinete do topo, o painel fica aberto como uma janela comum: os outros programas podem ficar por cima dele. Arraste pelo topo para levá-lo para os lados; clique duplo maximiza. O botão **Conectar** pede o ID e abre **AnyDesk**, **TeamViewer**, **RustDesk** ou **Área de Trabalho Remota** já naquele computador, com a lista dos últimos. Senhas não passam pelo Jarvis.
-
-### Ligações do Teams e do WhatsApp
-Quando alguém liga, a ilha mostra **Atender** e **Recusar**. Durante a chamada, ela vira o controle: microfone, câmera, compartilhar tela e desligar. Com o painel aberto, os mesmos botões ficam numa barra no topo.
-
-<img src="docs/ligacao.png" alt="Controle de ligação do Teams">
-
+<img src="docs/avisos.webp" alt="Aviso de mensagem com o painel aberto">
+<h3>Todas as contas juntas</h3>
+Vários WhatsApps (com nome do atendente, se quiser), Teams, Telegram, Discord, Outlook e Gmail. Os avisos chegam também com o painel aberto.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-
-### Busca de músicas
-Escreva o nome de uma música ou artista e escolha na lista. YouTube Music sem conta, ou a busca do Spotify com a sua conta.
-
-<img src="docs/musica.png" alt="Busca de músicas">
-
+<img src="docs/carteira.webp" alt="Carteira com saldos de vendas e gráfico da bolsa">
+<h3>Carteira e bolsa</h3>
+Saldo e vendas da Cakto, Kiwify, Asaas e Stripe com chave de leitura, ao lado de índices, ações, moedas e cripto.
 </td>
 <td width="50%" valign="top">
-
-### IA grátis
-Já vem funcionando, sem conta. Para conversar à vontade, clique em **Entrar**: no OpenRouter (Muse, GLM, Gemma) o login é automático; no Groq e no Gemini, basta copiar a chave.
-
-<img src="docs/bots.png" alt="Escolha do bot de IA">
-
-</td>
-</tr>
-<tr>
-<td colspan="2" valign="top">
-
-### Clima
-Agora, próximas horas e a semana, pelo Open-Meteo, sem cadastro. A cidade vem da sua conexão ou dos Ajustes.
-
-<img src="docs/clima.png" alt="Previsão do tempo">
-
+<img src="docs/notebooks.webp" alt="Notebook respondendo com as fontes citadas">
+<h3>Notebooks com fontes</h3>
+Junte documentos, pastas, links e textos, e pergunte. A resposta mostra de onde saiu cada informação. Google Keep e NotebookLM também abrem aqui.
 </td>
 </tr>
 </table>
 
-E mais:
+### E mais
 
-- **Contas:** vários WhatsApps (cada um com o nome do atendente, se quiser), Teams, Telegram, Discord e outros (arraste para mudar a ordem), além de Outlook Web, Gmail e e-mail da empresa, tudo na ilha.
-- **Agenda:** Google, Outlook e qualquer calendário com link iCal, com o próximo compromisso na tela inicial.
-- **IAs:** Claude, ChatGPT, Gemini e outras, com a sua conta, além do bot do próprio Jarvis.
-- **Bolsa e carteira:** índices, ações, dólar e cripto; vendas da Cakto, Kiwify, Asaas e Stripe com chave de leitura.
-- **Notas:** Google Keep, NotebookLM e os **notebooks** do Jarvis: junte documentos, pastas, links e textos e pergunte sobre eles, com as fontes citadas.
-- **VPN:** importe os perfis OpenVPN dos seus clientes e conecte com um clique, ou oculte seu IP por um servidor público do VPN Gate.
-- **Controle de áudio:** o volume de cada site e programa que está tocando.
-- **Celular pelo QR:** leia o QR da aba Notificações com a câmera do celular (mesmo Wi-Fi) e ele vira um controle remoto: música, volume, ligação, comandos, envio de textos, links e arquivos para o PC.
-- **Notificações:** WhatsApp, Teams e o Vincular ao Celular do Windows aparecem na ilha com o logo do app. No Linux, qualquer notificação do sistema (inclusive KDE Connect e GSConnect).
-- **Bluetooth:** conecte e desconecte fones e caixas de som com um clique.
-- **Bateria e hora** sempre visíveis, com aviso em 15%.
-- **Sobre este PC:** a ficha completa da máquina (processador, memória pente a pente, discos, rede, saúde da bateria, BIOS, TPM, Secure Boot, BitLocker), com CPU, RAM e **temperatura** ao vivo e avisos como "bateria gasta" ou "disco quase cheio". Dá para copiar tudo ou salvar um relatório.
-- **Pesquisa com resumo:** busca na web, lê as primeiras páginas e a IA resume com as fontes.
-- **Apps:** importe os atalhos da área de trabalho e do menu Iniciar (com o ícone real de cada app) e abra tudo pela ilha.
-- **Voz:** "toca Legião Urbana", "pausa", "abre o Elo", "conecta o AirPods", "vai chover hoje?", "pesquisa o preço do dólar", "manda pro celular: comprar pão". A resposta também é falada.
+| | |
+|---|---|
+| **Agenda** | Google, Outlook e qualquer calendário com link iCal |
+| **IAs** | Claude, ChatGPT, Gemini e outras com a sua conta, além do bot do Jarvis, que funciona sem cadastro |
+| **Voz** | "toca Legião Urbana", "conecta o fone", "vai chover hoje?" e a resposta também é falada |
+| **VPN** | perfis OpenVPN dos seus clientes com um clique, ou seu IP oculto por um servidor público do VPN Gate |
+| **Áudio** | o volume de cada site e programa que está tocando |
+| **Celular** | leia o QR e ele vira controle remoto, além de enviar textos, links e arquivos para o PC (mesmo Wi-Fi) |
+| **Notificações** | WhatsApp, Teams e o Vincular ao Celular no Windows; qualquer aviso do sistema no Linux |
+| **Bluetooth** | conecte e desconecte fones e caixas de som com um clique |
+| **Clima** | agora, próximas horas e a semana, sem cadastro |
+| **Pesquisa** | busca na web e resume as primeiras páginas, com as fontes |
+| **Apps** | os atalhos da área de trabalho e do menu Iniciar, com o ícone real |
+| **Sobre este PC** | ficha completa da máquina, CPU, RAM e temperatura ao vivo, e avisos como "disco quase cheio" |
 
 ## Instalar
 
@@ -137,6 +117,10 @@ sudo apt install ./Jarvis-amd64.deb          # .deb
 chmod +x Jarvis-x86_64.AppImage && ./Jarvis-x86_64.AppImage   # AppImage
 ```
 
+<details>
+<summary>Programas opcionais e ambientes no Linux</summary>
+<br>
+
 Para todos os recursos, instale também (o `.deb` já sugere):
 
 ```bash
@@ -145,6 +129,8 @@ sudo apt install playerctl bluez pulseaudio-utils network-manager pciutils xdoto
 
 Sem eles o Jarvis abre normalmente, só sem aquele recurso: `playerctl` cuida da música, `bluez` do Bluetooth, `pactl` do volume, `nmcli` do Wi-Fi e `xdotool` do Teams fora do Jarvis. A ilha transparente precisa de um ambiente com compositor (GNOME, KDE, Cinnamon, XFCE com compositor ligado). No Wayland, "ficar por cima de tudo" depende do ambiente; no X11 funciona sempre.
 
+</details>
+
 ## Atalhos
 
 | Atalho | Ação |
@@ -152,6 +138,7 @@ Sem eles o Jarvis abre normalmente, só sem aquele recurso: `playerctl` cuida da
 | `Ctrl+Alt+J` | abre e fecha o painel |
 | `Ctrl+Alt+Espaço` | fala um comando (aperte de novo para cancelar) |
 | `Esc` | recolhe |
+| `Ctrl` `+` / `Ctrl` `−` / `Ctrl` `0` | zoom da página aberta (ou `Ctrl` com a roda do mouse) |
 | segurar e arrastar | move a ilha para os lados (ou a bolinha para qualquer canto) |
 | dois cliques | volta a ilha para o centro |
 
@@ -167,6 +154,10 @@ Nada é obrigatório para começar. O que pede uma conta grátis:
 As chaves ficam guardadas criptografadas pelo sistema (DPAPI no Windows, chaveiro no Linux).
 
 ## Limitações
+
+<details>
+<summary>O que saber antes de usar</summary>
+<br>
 
 - **Resposta rápida e controle de chamada** dependem da página do WhatsApp Web e do Teams. Se a Microsoft ou a Meta mudarem a página, pode parar de funcionar até um ajuste.
 - **Bot sem conta:** responde 1 vez a cada 45 segundos.
@@ -185,6 +176,8 @@ As chaves ficam guardadas criptografadas pelo sistema (DPAPI no Windows, chaveir
 - **Temperatura no Windows:** sem programas extras, o Windows só mostra o sensor da placa (e pede administrador). Para ver o processador, cada núcleo, a placa de vídeo e o SSD, deixe o [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) aberto: o Jarvis lê os sensores dele. Placas NVIDIA aparecem sozinhas. No Linux, os sensores do kernel já trazem tudo.
 - **Modo "sempre ouvindo"** gasta a cota grátis do Groq mais rápido.
 
+</details>
+
 ## Desenvolver
 
 ```bash
@@ -198,4 +191,4 @@ Para publicar uma versão: `git tag vX.Y.Z && git push origin vX.Y.Z`. O GitHub 
 
 ## Licença
 
-MIT
+[MIT](LICENSE)
