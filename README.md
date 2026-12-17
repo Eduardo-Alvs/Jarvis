@@ -14,7 +14,7 @@ Navegador, chats, e-mails, agenda, música, VPN, notas, IA e comandos de voz, se
 </p>
 
 <p align="center">
-  <a href="https://github.com/Eduardo-Alvs/Jarvis/releases/latest"><img src="https://img.shields.io/github/v/release/Eduardo-Alvs/Jarvis?style=flat-square&label=versão&color=a9c7ff&labelColor=151518" alt="Versão"></a>
+  <a href="https://github.com/Eduardo-Alvs/Jarvis/releases/latest"><img src="https://img.shields.io/github/v/release/Eduardo-Alvs/Jarvis?style=flat-square&label=vers%C3%A3o&color=a9c7ff&labelColor=151518&cacheSeconds=3600" alt="Versão"></a>
   <a href="https://github.com/Eduardo-Alvs/Jarvis/releases"><img src="https://img.shields.io/github/downloads/Eduardo-Alvs/Jarvis/total?style=flat-square&label=downloads&color=b8e0c4&labelColor=151518" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/licença-MIT-f3d3a6?style=flat-square&labelColor=151518" alt="Licença MIT">
 </p>
