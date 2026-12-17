@@ -31,6 +31,7 @@ const P = {
   edit: '<path d="M4 20l.9-4L16.2 4.7a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6L8 19.1z"/>',
   forward: '<path d="M9 5l7 7-7 7"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/>',
+  puzzle: '<path d="M10 4.8a2 2 0 0 1 4 0V6h3.5A1.5 1.5 0 0 1 19 7.5V11h-1.2a2 2 0 0 0 0 4H19v3.5a1.5 1.5 0 0 1-1.5 1.5H14v-1.2a2 2 0 0 0-4 0V20H6.500A1.5 1.5 0 0 1 5 18.500V15h1.200a2 2 0 0 0 0-4H5V7.500A1.500 1.500 0 0 1 6.500 6H10z"/>',
   connect: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M9 10.5h6M12.5 8l2.5 2.5-2.5 2.5"/>',
   screen: '<rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="M8 21h8"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
@@ -127,6 +128,7 @@ let activity = null, activityT;
 const hasMusic = () => !media.none && !!media.title;
 const inCall = () => call.inCall || waCall.inCall || extCall.inCall;
 let waCall = { inCall: false }, incoming = null;
+let callOpen = false, moreSig = {}; // barra da ligação aberta pelo mouse
 let mini = false, miniUnread = 0;
 const BOT = '<svg class="bot" viewBox="0 0 64 64"><line x1="32" y1="9" x2="32" y2="16" stroke="#ededf0" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="8" r="3.2" fill="#a9c7ff"/><rect x="11" y="16" width="42" height="34" rx="12" fill="#ededf0"/><rect x="17" y="24" width="30" height="16" rx="8" fill="#000"/><circle cx="25.5" cy="32" r="3.2" fill="#a9c7ff"/><circle cx="38.5" cy="32" r="3.2" fill="#a9c7ff"/></svg>';
 function renderMini() {
@@ -173,7 +175,7 @@ function sizeFor(s) {
   }
   if (s === 'activity') return [activity?.reply ? 450 : 440, activity?.h || (activity?.reply ? 140 : 76)];
   if (s === 'music') return [390, 152];
-  if (s === 'call') return [470, 52];
+  if (s === 'call') { const n = callRows(); return [470, n ? 58 + n * 48 : 52]; }
   return [hasMusic() ? 360 : 270, 38];
 }
 /** Fixado e aberto: janela de trabalho comum. Recolhido: volta a ficar por cima de tudo. */
@@ -216,14 +218,17 @@ function showMusicBalloon(peekMs) {
 island.addEventListener('mouseenter', () => {
   hovering = true;
   clearTimeout(leaveT); clearTimeout(musicPeekT);
+  if (cfg?.ui.hoverExpand && state === 'call') { hoverT = setTimeout(() => { if (!press) setCallOpen(true); }, 180); return; }
   if (!cfg?.ui.hoverExpand || ['expanded', 'music', 'call', 'activity', 'mini'].includes(state)) return;
   hoverT = setTimeout(() => { if (!press) (hasMusic() ? showMusicBalloon() : expand()); }, 320);
 });
 island.addEventListener('mouseleave', () => {
   hovering = false;
   clearTimeout(hoverT);
+  if (state === 'call') { leaveT = setTimeout(() => setCallOpen(false), 450); return; }
+  callOpen = false;
   if ((state !== 'expanded' && state !== 'music') || pinned || dragging) return;
-  if (document.activeElement && /INPUT|SELECT|TEXTAREA|WEBVIEW/.test(document.activeElement.tagName)) return;
+  if (state === 'expanded' && document.activeElement && /INPUT|SELECT|TEXTAREA|WEBVIEW/.test(document.activeElement.tagName)) return;
   leaveT = setTimeout(collapse, 450);
 });
 // Segurar e arrastar move a ilha para os lados; clique simples abre; duplo clique volta ao centro.
@@ -317,6 +322,13 @@ function iconBox(n, cls = 'a-icon') {
   const ic = n.glyph || (n.source === 'celular' ? 'phone' : null);
   return `<div class="${cls}">${ic ? icon(ic) : letter(n.app || n.title)}</div>`;
 }
+/** Altura sob medida: nada de texto cortado em cima ou embaixo. */
+function fitActivity() {
+  const a = activity, el = $('#activity'), W = a.reply ? 450 : 440;
+  el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.width = W + 'px';
+  a.h = Math.min(330, Math.max(64, Math.ceil(el.scrollHeight)));
+  el.style.right = el.style.bottom = el.style.width = '';
+}
 function renderActivity() {
   const a = activity; if (!a) return;
   $('#activity').classList.add('has');
@@ -324,15 +336,13 @@ function renderActivity() {
     <div class="a-row">${a.img ? `<div class="a-icon" style="background:center/cover url('${a.img}')"></div>` : iconBox(a)}
       <div class="a-text">${a.app ? `<div class="a-app">${esc(a.app)}</div>` : ''}<div class="a-title">${esc(a.title)}</div>${a.body ? `<div class="a-body">${esc(a.body)}</div>` : ''}</div>
       ${a.wave ? '<div class="wave" id="wave">' + '<i></i>'.repeat(9) + '</div>' : ''}</div>
+    ${a.incoming ? '<div class="call-more" id="actMore"></div>' : ''}
     ${a.actions ? `<div class="a-actions">${a.actions.map((x, i) => `<button type="button" class="${x.cls}" data-act="${i}">${x.icon ? icon(x.icon) : ''}${esc(x.label)}</button>`).join('')}</div>` : ''}
     ${a.reply ? `<form class="a-reply"><input placeholder="Responder ${esc(a.chat || '')}" autocomplete="off"><button type="submit" title="Enviar">${icon('send')}</button></form>` : ''}`;
   $('#activity .a-close')?.addEventListener('click', (e) => { e.stopPropagation(); endActivity(); });
   $$('#activity [data-act]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); a.actions[+b.dataset.act].fn(); }));
-  // altura sob medida: nada de texto cortado em cima ou embaixo
-  const el = $('#activity'), W = a.reply ? 450 : 440;
-  el.style.right = 'auto'; el.style.bottom = 'auto'; el.style.width = W + 'px';
-  a.h = Math.min(220, Math.max(64, Math.ceil(el.scrollHeight)));
-  el.style.right = el.style.bottom = el.style.width = '';
+  if (a.incoming) { moreSig.actMore = ''; renderMore(false); }
+  fitActivity();
   const f = $('#activity .a-reply');
   if (f) {
     const inp = $('input', f);
@@ -379,7 +389,8 @@ document.addEventListener('click', (e) => {
   const o = e.target.closest('[data-open]'); if (o) jarvis.openExternal(o.dataset.open);
   const m = e.target.closest('[data-media]'); if (m) mediaCmd(m.dataset.media);
   const l = e.target.closest('a[data-url]'); if (l) { e.preventDefault(); webOpen(l.dataset.url); }
-  const c = e.target.closest('[data-call]'); if (c) callAction(c.dataset.call);
+  const c = e.target.closest('[data-call]'); if (c) callAction(c.dataset.call, c.dataset.on);
+  const co = e.target.closest('[data-call-open]'); if (co) openCall(co.dataset.callOpen);
 });
 
 // ---------------------------------------------------------------- logos oficiais dos serviços
@@ -510,13 +521,20 @@ function renderMusic() {
         <div class="m-ctrls"><button data-media="prev">${icon('prev')}</button><button data-media="toggle" class="play">${icon(play)}</button><button data-media="next">${icon('next')}</button></div>
       </div>
     </div>` : `<div class="blank">${icon('music')}<p>Nada tocando.</p><button type="button" class="btn small" data-find-music>Buscar música</button></div>`;
+  // mini player do topo, para as abas que não mostram a música
+  $('#np').hidden = !has;
+  if (has) {
+    $('#npOpen').innerHTML = `${media.appIcon ? `<img src="${media.appIcon}" alt="">` : icon('music')}<span>${esc(media.title)}</span>`; $('#npOpen').title = [media.title, media.artist].filter(Boolean).join(' · ');
+    $('#npPlay').innerHTML = icon(play); $('#npPlay').title = play === 'pause' ? 'Pausar' : 'Tocar';
+  }
   renderBalloon();
   renderProgress();
   renderCompact();
+  renderMore();
 }
 function outputName() {
   const d = bt?.devices?.find((x) => x.connected && /airpod|tws|fone|buds|head|speaker|caixa|jbl|sound|audio|fon|bt/i.test(x.name));
-  return d ? d.name : 'este PC';
+  return d ? 'em ' + d.name : 'neste PC';
 }
 let lastBalloonArt = null;
 function renderBalloon() {
@@ -534,11 +552,12 @@ function renderBalloon() {
     requestAnimationFrame(() => { const shift = t.parentElement.clientWidth - t.scrollWidth; t.classList.toggle('run', shift < 0); t.style.setProperty('--shift', shift - 24 + 'px'); });
   }
   if (media.appIcon) $('#mbAppIcon').src = media.appIcon; else $('#mbAppIcon').removeAttribute('src');
-  $('#mbSub').textContent = `${media.appName || 'Tocando'} · ouvindo em ${outputName()}`;
+  $('#mbSub').textContent = `${media.appName || 'Tocando'} · ouvindo ${outputName()}`;
 }
 $('#mbOpen').innerHTML = icon('grid');
 $('#mbOut').innerHTML = icon('airplay');
 $('#mbOpen').addEventListener('click', () => expand('music'));
+$('#npOpen').addEventListener('click', () => showTab('music'));
 $('#mbOut').addEventListener('click', () => expand('bt'));
 function renderProgress() {
   if (!hasMusic()) { $('#mBar').style.width = '0'; $('#mPos').textContent = $('#mDur').textContent = '0:00'; return; }
@@ -1016,21 +1035,41 @@ jarvis.onCallExternal((s) => {
   extCall = s;
   if (was !== inCall()) onCallChange(); else renderCall();
 });
+/** Ligações em andamento; a primeira é a que aparece na barra. */
+const liveCalls = () => [call.inCall && { ...call, on: 'teams' }, waCall.inCall && { ...waCall, on: 'wa' }, extCall.inCall && !call.inCall && { ...extCall, on: 'ext' }].filter(Boolean);
 const activeCall = () => (call.inCall ? call : waCall.inCall ? waCall : extCall);
+const callName = (c) => c.title || (c.service === 'whatsapp' ? 'Ligação no WhatsApp' : 'Chamada no Teams');
+/** Linhas abaixo da barra: com duas ligações ficam sempre abertas; com música, ao passar o mouse. */
+const callRows = () => { const n = Math.max(0, liveCalls().length - 1); return n || callOpen ? n + (hasMusic() ? 1 : 0) : 0; };
+function setCallOpen(on) { callOpen = on; if (state === 'call') fitCall(); }
+function fitCall() { const [w, h] = sizeFor('call'); if (island.style.height !== h + 'px' || island.style.width !== w + 'px') setState('call'); }
+const callRow = (c) => `<div class="call-row"><button type="button" class="call-app" data-call-open="${c.on}" title="Abrir a chamada"><img src="${esc(svc[c.service || 'teams'] || '')}" alt=""></button><span class="call-live"></span><span class="call-timer" data-timer="${c.on}"></span><span class="call-title">${esc(callName(c))}</span><div class="call-btns"><button type="button" data-call="mute" data-on="${c.on}" class="${c.muted ? 'off' : ''}" title="${c.muted ? 'Ligar microfone' : 'Desligar microfone'}">${icon(c.muted ? 'micOff' : 'mic')}</button><button type="button" data-call="leave" data-on="${c.on}" class="hang" title="Sair desta ligação">${icon('hang')}</button></div></div>`;
+const musicRow = () => (hasMusic() ? `<div class="call-row"><div class="call-art" style="${artUrl ? `background-image:url('${artUrl}')` : ''}">${artUrl ? '' : icon('music')}</div><span class="call-title"><b>${esc(media.title)}</b>${media.artist ? ' · ' + esc(media.artist) : ''}</span><div class="call-btns"><button type="button" data-media="prev" title="Anterior">${icon('prev')}</button><button type="button" data-media="toggle" class="on" title="${media.status === 'Playing' ? 'Pausar' : 'Tocar'}">${icon(media.status === 'Playing' ? 'pause' : 'play')}</button><button type="button" data-media="next" title="Próxima">${icon('next')}</button></div></div>` : '');
+function renderMore(fit = true) {
+  const list = liveCalls(), rest = list.slice(1).map(callRow).join('');
+  // só redesenha quando muda, para o clique não cair num botão que acabou de ser trocado
+  const put = (id, html) => { const el = $('#' + id); if (!el || moreSig[id] === html) return false; moreSig[id] = html; el.innerHTML = html; return true; };
+  put('callMore', rest + musicRow());
+  if (put('cbMore', rest)) placeChat();
+  if (activity?.incoming && put('actMore', list.map(callRow).join('') + musicRow()) && fit) { const h = activity.h; fitActivity(); if (h !== activity.h && state === 'activity') setState('activity'); }
+  for (const c of list) $$(`[data-timer="${c.on}"]`).forEach((t) => { t.textContent = fmtClock(Date.now() - (c.since || Date.now())); });
+  if (fit && state === 'call' && list.length) fitCall();
+}
 function onCallChange() {
+  callOpen = hovering && !!cfg?.ui.hoverExpand;
   renderCall();
   if (!inCall()) jarvis.sendCallState({ inCall: false });
-  if (state === 'compact' || state === 'call' || state === 'activity') setState(baseState());
+  if (['compact', 'call', 'activity', 'music'].includes(state)) setState(baseState());
   if (state === 'mini') renderMini();
 }
 function renderCall() {
-  const c = activeCall();
+  const c = activeCall(); renderMore();
   if (!c.inCall) { if (!$('#callBar').hidden) { $('#callBar').hidden = true; placeChat(); } return; }
   // balão recolhido e barra dentro do painel aberto mostram o mesmo estado
   setCallLogo(c.service);
   for (const [timer, title, mute, video, share, hang] of [['#callTimer', '#callTitle', '#callMute', '#callVideo', '#callShare', '.v-call .hang'], ['#cbTimer', '#cbTitle', '#cbMute', '#cbVideo', '#cbShare', '#cbHang']]) {
     $(timer).textContent = fmtClock(Date.now() - (c.since || Date.now()));
-    $(title).textContent = c.title || (c.service === 'whatsapp' ? 'Ligação no WhatsApp' : 'Chamada no Teams');
+    $(title).textContent = callName(c);
     $(mute).innerHTML = icon(c.muted ? 'micOff' : 'mic'); $(mute).classList.toggle('off', c.muted === true);
     $(mute).title = c.muted ? 'Ligar microfone' : 'Desligar microfone';
     $(video).innerHTML = icon(c.video ? 'cam' : 'camOff'); $(video).classList.toggle('on', c.video === true);
@@ -1041,8 +1080,8 @@ function renderCall() {
   if ($('#callBar').hidden) { $('#callBar').hidden = false; placeChat(); }
   jarvis.sendCallState({ inCall: true, muted: c.muted, video: c.video, since: c.since, title: c.title });
 }
-async function callAction(a) {
-  if (!call.inCall && waCall.inCall) {
+async function callAction(a, on = liveCalls()[0]?.on) {
+  if (on === 'wa' && waCall.inCall) {
     const before = { ...waCall };
     if (a === 'mute' && waCall.muted != null) waCall.muted = !waCall.muted;
     if (a === 'video' && waCall.video != null) waCall.video = !waCall.video;
@@ -1052,12 +1091,12 @@ async function callAction(a) {
     setTimeout(probeCall, 500);
     return;
   }
-  if (call.inCall) {
+  if (on === 'teams' && call.inCall) {
     const id = call.acct;
     await runIn(id, TEAMS_ACT, a);
     if (a === 'share') openChat(id); // a escolha da tela acontece na própria página
     setTimeout(async () => { try { const s = await wv[id].executeJavaScript(TEAMS_PROBE); if (s.inCall) { call = { ...call, ...s }; renderCall(); } } catch { /* ignore */ } }, 500);
-  } else if (extCall.inCall) {
+  } else if (on === 'ext' && extCall.inCall) {
     // resposta imediata na tela; o estado real do Teams chega logo depois e corrige se precisar
     const before = { ...extCall };
     if (a === 'mute') extCall.muted = !extCall.muted;
@@ -1070,13 +1109,13 @@ async function callAction(a) {
     }
   }
 }
-function openCall() {
-  if (call.inCall) openChat(call.acct);
-  else if (waCall.inCall) { if (waCall.window) jarvis.waCall('focus'); else openChat(waCall.acct || 'whatsapp'); }
+function openCall(on = liveCalls()[0]?.on) {
+  if (on === 'teams') openChat(call.acct);
+  else if (on === 'wa') { if (waCall.window) jarvis.waCall('focus'); else openChat(waCall.acct || 'whatsapp'); }
   else if (extCall.inCall) jarvis.callExternal('focus');
 }
-$('#callApp').addEventListener('click', openCall);
-$('#cbApp').addEventListener('click', openCall);
+$('#callApp').addEventListener('click', () => openCall());
+$('#cbApp').addEventListener('click', () => openCall());
 jarvis.onCallRemote((a) => callAction(a));
 
 // ---------------------------------------------------------------- bluetooth

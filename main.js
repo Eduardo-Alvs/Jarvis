@@ -18,6 +18,7 @@ const notebooks = require('./notebooks');
 const vpn = require('./vpn');
 const mixer = require('./mixer');
 const tor = require('./tor');
+const adblock = require('./adblock');
 const browser = require('./browser');
 const { CATALOG, WEB_MODES, AI_SITES, SITES } = require('./src/catalog');
 const IS_WIN = process.platform === 'win32';
@@ -74,6 +75,7 @@ const DEFAULTS = {
   calendars: [],                  // agendas iCal; o link secreto fica criptografado em keys
   market: { symbols: ['^BVSP', 'BRL=X', 'EURBRL=X', 'BTC-USD', 'PETR4.SA', 'VALE3.SA'] },
   music: { source: 'ytmusic', spotifyClientId: '' },
+  adblock: { on: false, off: [] }, // extensão do navegador; off = sites liberados
 };
 let cfg;
 
@@ -1329,6 +1331,14 @@ app.on('web-contents-created', (_e, wc) => {
     prefs.backgroundThrottling = false;
   });
   rtcPolicy(wc);
+  // o Google recusa login em navegador embutido: em vez de deixar a pessoa presa na tela de erro, oferece o navegador dela
+  const onGoogle = (url) => {
+    if (!/^https:\/\/accounts\.google\.com\/.*signin\/rejected/.test(url) || wc.googleNo) return;
+    wc.googleNo = true; let to = ''; try { const u = new URL(new URL(url).searchParams.get('continue')); if (u.protocol === 'https:' && /(^|\.)google\.com$/.test(u.hostname) && u.hostname !== 'accounts.google.com') to = u.origin + u.pathname; } catch { /* login de outro site */ }
+    island?.webContents.send('google:rejected', to);
+  };
+  wc.on('did-navigate', (_ev, url) => { if (/signin\/identifier/.test(url)) wc.googleNo = false; onGoogle(url); });
+  wc.on('did-navigate-in-page', (_ev, url, main) => { if (!main) return; if (/signin\/identifier/.test(url)) wc.googleNo = false; onGoogle(url); });
   if (wc.getType() === 'webview') {
     wc.on('context-menu', (_ev, p) => guestMenu(wc, p));
     wc.on('before-input-event', zoomKeys);
@@ -1427,14 +1437,16 @@ const TRACKERS = /(^|\.)(doubleclick\.net|google-analytics\.com|googletagmanager
 const siteOf = (u) => { try { return new URL(u).hostname.split('.').slice(-2).join('.'); } catch { return ''; } };
 const DEAD_PROXY = { proxyRules: 'socks5://127.0.0.1:9', proxyBypassRules: '<-loopback>' };
 async function setupWebModes() {
+  adblock.init({ dir: app.getPath('userData'), conf: () => cfg.adblock, save: saveConfigFile, onState: () => island?.webContents.send('ext:state') });
   for (const [k, m] of Object.entries(WEB_MODES)) {
     const ses = session.fromPartition(m.part); setupWebSession(ses, k);
     if (k === 'edge') ses.setUserAgent(UA + ' Edg/' + (UA.match(/Chrome\/(\d+)/) || [, '140'])[1] + '.0.0.0');
-    if (m.block) ses.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (d, cb) => {
+    adblock.add(ses, m.block && ((d) => {
       let host = ''; try { host = new URL(d.url).hostname; } catch { /* segue */ }
-      cb({ cancel: d.resourceType !== 'mainFrame' && TRACKERS.test(host) && siteOf(d.webContents?.getURL() || d.referrer) !== siteOf(d.url) });
-    });
+      return d.resourceType !== 'mainFrame' && TRACKERS.test(host) && siteOf(d.webContents?.getURL() || d.referrer) !== siteOf(d.url);
+    }));
   }
+  adblock.start();
   const ts = session.fromPartition(WEB_MODES.tor.part);
   let torQueue = ts.setProxy(DEAD_PROXY); // sem Tor, sem internet nessas abas
   tor.init({
@@ -1447,6 +1459,8 @@ async function setupWebModes() {
   });
   await torQueue;
 }
+ipcMain.handle('ext:get', (_e, id) => adblock.state(id));
+ipcMain.handle('ext:set', async (_e, patch) => { await adblock.set(patch || {}); return adblock.state(); });
 ipcMain.handle('tor:do', (_e, act, ok) => wrap(async () => (act === 'start' ? tor.start(!!ok) : tor.state())));
 ipcMain.handle('web:clear', async (_e, mode) => { // fechou a última aba privada: esquece tudo
   const m = WEB_MODES[mode]; if (!m?.private) return;

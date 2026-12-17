@@ -11,7 +11,7 @@
   mini = !!cfg.ui?.mini; renderMiniBtn(); if (mini) { winW = winH = 0; setState('mini'); }
   showTab('home');
   tick();
-  loadWeather();
+  loadWeather(); loadExt();
   loadBt();
   loadServiceIcons();
   setInterval(loadBt, 60000);

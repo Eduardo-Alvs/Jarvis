@@ -21,6 +21,7 @@
 
   <!-- ligação -->
   <div class="view v-call">
+    <div class="call-main">
     <button class="call-app" id="callApp" title="Abrir a chamada"><img id="callLogo" alt=""></button>
     <span class="call-live"></span>
     <span class="call-timer" id="callTimer">00:00</span>
@@ -31,6 +32,8 @@
       <button data-call="share" id="callShare" title="Compartilhar tela"></button>
       <button data-call="leave" class="hang" title="Desligar"></button>
     </div>
+    </div>
+    <div class="call-more" id="callMore"></div>
   </div>
 
   <!-- balão de música -->
@@ -69,6 +72,7 @@
           <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Pesquise ou dê um comando" title="Enter: pesquisar ou executar · Ctrl+Enter: perguntar ao bot">
           <button type="button" id="micBtn" class="mic" title="Falar (Ctrl+Alt+Espaço)"><span class="ico" data-icon="mic"></span></button>
         </form>
+        <div class="np" id="np" hidden><button type="button" id="npOpen"></button><button type="button" class="hbtn" data-media="toggle" id="npPlay"></button></div>
         <div class="status" id="status"></div>
         <div class="win-btns">
           <button type="button" class="hbtn" id="connBtn" title="Conectar a um computador (AnyDesk, TeamViewer, RustDesk…)" aria-label="Conectar a um computador" aria-expanded="false"></button>
@@ -83,6 +87,7 @@
       <div id="tabMenu" hidden></div>
       <div id="connBox" hidden></div>
       <div class="callbar" id="callBar" hidden>
+        <div class="call-main">
         <button type="button" class="call-app" id="cbApp" title="Abrir a chamada"><img id="cbLogo" alt=""></button>
         <span class="call-live"></span>
         <span class="call-timer" id="cbTimer">00:00</span>
@@ -93,6 +98,8 @@
           <button type="button" data-call="share" id="cbShare" title="Compartilhar tela"></button>
           <button type="button" data-call="leave" class="hang" id="cbHang" title="Desligar"></button>
         </div>
+        </div>
+        <div class="call-more" id="cbMore"></div>
       </div>
 
       <section class="tab" data-tab="home">
@@ -124,7 +131,7 @@
               <button data-media="next" title="Próxima"></button>
             </div>
           </div>
-          <div class="m-player"><button type="button" class="btn ghost small" id="playerBtn" hidden></button></div>
+          <div class="m-player"><button type="button" class="btn small" id="adBtn" hidden></button><button type="button" class="btn ghost small" id="playerBtn" hidden></button></div>
         </div>
         <div id="musicFind">
         <form id="musicSearch" class="field-row">
@@ -147,11 +154,13 @@
           <button type="button" class="mode-btn" id="modeBtn" title="Escolher o navegador desta aba" aria-expanded="false"></button>
           <form id="webAddrForm"><input id="webAddr" autocomplete="off" spellcheck="false" placeholder="Digite um endereço ou pesquise no Google" aria-label="Endereço"></form>
           <div class="zoom" id="webZoom"><button type="button" data-zoom="-1" title="Diminuir (Ctrl −)" aria-label="Diminuir a página">−</button><button type="button" data-zoom="0" id="zoomPct" title="Voltar a 100% (Ctrl 0)">100%</button><button type="button" data-zoom="1" title="Aumentar (Ctrl +)" aria-label="Aumentar a página">+</button></div>
+          <button type="button" class="hbtn" id="extBtn" title="Extensões" aria-label="Extensões" aria-expanded="false"></button>
           <button type="button" class="hbtn" id="webPin"></button>
           <button type="button" class="hbtn" id="webExt"></button>
           <button type="button" class="hbtn" id="webSideBtn" title="Resumo da pesquisa"></button>
         </div>
         <div id="modeBox" hidden></div>
+        <div id="extBox" hidden></div>
         <div class="web-body">
           <div class="chat-slot" id="webSlot"><div class="web-start" id="torView" hidden></div><div class="web-start" id="webStart"><div class="web-local"><button type="button" class="btn ghost small" data-pick-doc="">Abrir documentos</button><button type="button" class="btn ghost small" data-pick-doc="1">Abrir projeto ou pasta</button><span class="muted small">ou arraste para cá</span></div><div class="tiles" id="startTiles"></div><div id="startBook"></div></div></div>
           <aside id="webSide" hidden><div id="searchOut"><p class="muted">Pesquise na barra do canto: o resumo com as fontes aparece aqui.</p></div></aside>

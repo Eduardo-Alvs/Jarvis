@@ -446,7 +446,7 @@ function webGo(url) {
   const t = activeWeb();
   t.url = url; t.title = ''; t.icon = ''; t.path = '';
   if (t.el && t.doc !== isDocUrl(url)) { t.el.remove(); t.el = null; } // documento e site usam sessões diferentes
-  if (t.el) t.el.loadURL(url).catch(() => {}); else wake(t);
+  if (!t.el) wake(t); else try { t.el.loadURL(url).catch(() => {}); } catch { t.el.src = url; /* a aba ainda estava abrindo */ }
   renderWeb(); saveWeb();
 }
 function webOpen(url, background, mode) {
@@ -611,6 +611,41 @@ $('#modeBox').addEventListener('click', async (e) => {
 });
 document.addEventListener('pointerdown', (e) => { if (!$('#modeBox').hidden && !e.target.closest('#modeBox, #modeBtn')) toggleModes(false); });
 
+// ---- extensões (bloqueador de anúncios)
+let ext = { on: false, off: [] }, extBusy = false;
+const extHost = () => { try { const u = new URL(activeWeb().url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
+const extWc = () => { try { return activeWeb().el?.getWebContentsId() || 0; } catch { return 0; } };
+async function loadExt() { ext = await jarvis.extGet(extWc()); renderExt(); }
+function toggleExt(on = $('#extBox').hidden) {
+  $('#extBox').hidden = !on; $('#extBtn').setAttribute('aria-expanded', on); if (on) { renderExt(); loadExt(); }
+}
+function renderExt() {
+  $('#extBtn').classList.toggle('on', ext.on); renderAdBtn();
+  if ($('#extBox').hidden) return;
+  const host = extHost(), here = !ext.off.includes(host);
+  const sw = (k, on, off) => `<label class="switch"><input type="checkbox" data-ext="${k}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}><span></span></label>`;
+  $('#extBox').innerHTML = `<div class="mode-h">Extensões</div>
+    <div class="ext">${icon('eyeOff')}<div><b>Bloqueador de anúncios</b><small>${extBusy ? 'Baixando as listas…' : 'Tira anúncios e rastreadores dos sites e da música'}</small></div>${extBusy ? '<span class="spin"></span>' : sw('on', ext.on)}</div>
+    ${ext.on && host ? `<div class="ext">${icon('web')}<div><b>Bloquear em ${esc(host)}</b><small>${here ? `${ext.count || 0} ${ext.count === 1 ? 'bloqueio' : 'bloqueios'} nesta página` : 'Desligado aqui. Use se o site não abrir direito.'}</small></div>${sw('site', here)}</div>` : ''}
+    ${ext.error ? `<p class="err">${esc(ext.error)}</p>` : ''}
+    <p class="ext-n">${ext.on && ext.at ? `Listas do EasyList e do uBlock Origin, de ${new Date(ext.at).toLocaleDateString('pt-BR')}. ` : ''}Não vale para chats e e-mails.</p>`;
+}
+async function setExt(patch) {
+  extBusy = !!patch.on; renderExt(); ext = await jarvis.extSet(patch); extBusy = false; renderExt();
+  // a regra entra quando a página abre de novo; a música só recomeça se estiver parada num anúncio
+  activeWeb()?.el?.reload(); if (patch.on && ext.on && inner?.ad) playerEl?.reload();
+}
+$('#extBtn').innerHTML = icon('puzzle');
+$('#extBtn').addEventListener('click', () => toggleExt());
+$('#extBox').addEventListener('change', (e) => { const k = e.target.dataset.ext; if (k === 'on') setExt({ on: e.target.checked }); else if (k === 'site') setExt({ site: extHost(), block: e.target.checked }); });
+document.addEventListener('pointerdown', (e) => { if (!$('#extBox').hidden && !e.target.closest('#extBox, #extBtn')) toggleExt(false); });
+jarvis.onExt(loadExt);
+jarvis.onGoogleNo((to) => showActivity({
+  source: 'google', app: 'Google', title: 'O Google não aceitou o login dentro do Jarvis',
+  body: to ? 'Ele recusa navegadores embutidos. Dá para usar no seu navegador.' : 'Ele recusa navegadores embutidos. Entre neste site com e-mail e senha, se ele tiver essa opção.',
+  actions: to ? [{ label: 'Abrir no navegador', cls: 'accept', icon: 'external', fn: () => { endActivity(); jarvis.openExternal(to); } }] : null,
+}, 20000));
+
 // ---- rede Tor
 function renderTor() {
   const t = activeWeb(), on = torWait(t), s = torSt; $('#torView').hidden = !on; if (!on) return;
@@ -634,15 +669,18 @@ let playerEl = null, playerOpen = false, playerAt = 0;
 const PLAYER_JS = `(() => {
   const ok = document.querySelector('ytmusic-you-there-renderer button'); // "continua ouvindo?"
   if (ok && ok.offsetParent) ok.click();
-  if (document.querySelector('.ad-showing')) return { ad: true };
-  const v = document.querySelector('video'), m = navigator.mediaSession && navigator.mediaSession.metadata;
+  const v = document.querySelector('video');
+  if (document.querySelector('.ad-showing')) {
+    const b = [...document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button')].find((x) => { const r = x.getBoundingClientRect(), s = getComputedStyle(x); return r.width > 0 && s.display !== 'none' && s.visibility !== 'hidden' && !x.disabled; }), r = b && b.getBoundingClientRect();
+    return { ad: true, skip: r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null, pos: v ? v.currentTime : 0, status: v && !v.paused && !v.ended ? 'Playing' : 'Paused' };
+  }
+  const m = navigator.mediaSession && navigator.mediaSession.metadata;
   if (!v || !m || !m.title) return null;
   const a = m.artwork && m.artwork.length ? m.artwork[m.artwork.length - 1].src : '';
   return { title: m.title, artist: m.artist || '', album: m.album || '', art: a, pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, status: v.paused ? 'Paused' : 'Playing' };
 })()`;
 const PLAYER_ACT = {
   play: `document.querySelector('video')?.play()`, pause: `document.querySelector('video')?.pause()`,
-  toggle: `(() => { const v = document.querySelector('video'); if (v) v.paused ? v.play() : v.pause(); })()`,
   next: `document.querySelector('ytmusic-player-bar .next-button')?.click()`, prev: `document.querySelector('ytmusic-player-bar .previous-button')?.click()`,
 };
 function playInner(id, m) {
@@ -650,7 +688,7 @@ function playInner(id, m) {
   const url = 'https://music.youtube.com/watch?v=' + encodeURIComponent(id);
   if (!playerEl) playerEl = makeGuest(WEB_PART, url, { autoplay: true }); else playerEl.loadURL(url).catch(() => {});
   playerAt = Date.now();
-  setInner({ title: m.title, artist: m.artist, album: m.album || '', art: m.thumb, pos: 0, dur: 0, status: 'Playing' });
+  setInner({ title: m.title, artist: m.artist, album: m.album || '', art: m.thumb, pos: 0, dur: 0, status: 'Playing' }); renderAdBtn();
 }
 const innerSig = () => inner && `${inner.title}|${inner.status}|${inner.art}`;
 function setInner(m) {
@@ -659,17 +697,44 @@ function setInner(m) {
   if (before !== innerSig()) jarvis.innerMedia(inner && { title: inner.title, artist: inner.artist, status: inner.status, art: inner.art, appName: inner.appName, appIcon: inner.appIcon });
   pickMedia();
 }
+let stuckAt = 0, stuckPos = -1;
+/** Leitura do player. Se diz que toca mas o tempo não anda há 6 s, está parado. */
+function readInner(m) {
+  if (m.status !== 'Playing' || m.pos !== stuckPos) { stuckPos = m.pos; stuckAt = Date.now(); }
+  const status = m.status === 'Playing' && m.pos > 0 && Date.now() - stuckAt > 6000 ? 'Paused' : m.status;
+  if (m.ad) { if (inner) setInner({ ...inner, artist: m.skip ? 'Anúncio do YouTube: já dá para pular' : 'Anúncio do YouTube antes da música', pos: 0, dur: 0, status, ad: true, skip: m.skip }); } else setInner({ ...m, status });
+  renderAdBtn();
+}
+/** Pula pelo botão do próprio YouTube, que só aceita clique de verdade. */
+async function skipAd() {
+  const s = inner?.skip; if (!s || !playerEl) return;
+  const z = playerEl.getZoomFactor(), p = { x: Math.round(s.x * z), y: Math.round(s.y * z) };
+  // página escondida não recebe clique: fica transparente só durante ele
+  const hidden = !playerEl.classList.contains('on'), see = (v) => { playerEl.style.visibility = guestHost.style.visibility = v; };
+  if (hidden) { playerEl.style.opacity = '0'; see('visible'); await sleep(250); }
+  try {
+    await playerEl.sendInputEvent({ type: 'mouseMove', ...p }); for (const type of ['mouseDown', 'mouseUp']) await playerEl.sendInputEvent({ type, ...p, button: 'left', clickCount: 1 });
+    await sleep(350);
+  } finally { if (hidden && playerEl) { see(''); playerEl.style.opacity = ''; } }
+  try { const m = await playerEl.executeJavaScript(PLAYER_JS); if (m) readInner(m); } catch { /* trocando de música */ }
+}
+function renderAdBtn() {
+  const b = $('#adBtn'), act = !inner?.ad ? '' : inner.skip ? 'skip' : ext.on ? '' : 'block';
+  b.hidden = !act; if (act && b.dataset.act !== act) { b.dataset.act = act; b.textContent = act === 'skip' ? 'Pular anúncio' : 'Bloquear anúncios'; }
+}
+$('#adBtn').addEventListener('click', async () => { const b = $('#adBtn'); if (b.dataset.act === 'skip') return skipAd(); b.disabled = true; b.textContent = 'Baixando as listas…'; await setExt({ on: true }); b.disabled = false; b.dataset.act = ''; renderAdBtn(); if (ext.error) showActivity({ glyph: 'warn', title: 'O bloqueador não ligou', body: ext.error }); });
 async function pollInner() {
   if (playerEl) {
     let m = null; try { m = await playerEl.executeJavaScript(PLAYER_JS); } catch { /* trocando de música */ }
-    if (m?.ad) { if (inner) setInner({ ...inner, artist: 'Anúncio do YouTube antes da música', pos: 0, dur: 0, status: 'Playing' }); }
-    else if (m && playerEl) setInner(m);
+    if (m && playerEl) readInner(m);
     else if (playerEl && Date.now() - playerAt > 25000 && inner && !inner.dur && inner.status === 'Playing') setInner({ ...inner, status: 'Paused' });
   }
   setTimeout(pollInner, 1000);
 }
 async function innerCmd(c) {
-  try { await playerEl.executeJavaScript(`${PLAYER_ACT[c]}; true`, true); await sleep(60); const m = await playerEl.executeJavaScript(PLAYER_JS); if (m && !m.ad) setInner(m); } catch { /* página trocando */ }
+  if (c === 'next' && inner?.skip) return skipAd();
+  if (c === 'toggle') c = inner?.status === 'Playing' ? 'pause' : 'play';
+  try { await playerEl.executeJavaScript(`${PLAYER_ACT[c]}; true`, true); await sleep(60); const m = await playerEl.executeJavaScript(PLAYER_JS); stuckPos = -1; if (m) readInner(m); } catch { /* página trocando */ }
 }
 function setPlayerOpen(on) {
   playerOpen = on && !!playerEl;
@@ -678,7 +743,7 @@ function setPlayerOpen(on) {
   placeChat();
 }
 $('#playerBtn').addEventListener('click', () => setPlayerOpen(!playerOpen));
-$('#playerStop').addEventListener('click', () => { playerEl?.remove(); playerEl = null; setPlayerOpen(false); setInner(null); renderMusic(); });
+$('#playerStop').addEventListener('click', () => { playerEl?.remove(); playerEl = null; setPlayerOpen(false); setInner(null); renderMusic(); renderAdBtn(); });
 
 // ---------------------------------------------------------------- resumo na tela inicial
 function renderInbox() {

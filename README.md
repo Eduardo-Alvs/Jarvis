@@ -37,13 +37,13 @@ O Jarvis fica numa barrinha no topo da tela. Ela muda com o que está acontecend
 
 ### Responder, atender e ouvir sem sair do que está fazendo
 
-Responda mensagens do WhatsApp e do Teams no próprio balão. Atenda e controle a ligação: microfone, câmera, tela e desligar. A música toca dentro do Jarvis, sem abrir o navegador.
+Responda mensagens do WhatsApp e do Teams no próprio balão. Atenda e controle a ligação: microfone, câmera, tela e desligar. Passe o mouse na barra durante a ligação para pausar a música, e se outra pessoa ligar, as duas chamadas aparecem juntas. A música toca dentro do Jarvis, sem abrir o navegador.
 
 <p align="center"><img src="docs/ilha.webp" alt="A ilha mostrando música, resposta rápida, chamada recebida e controle da ligação"></p>
 
 ### Navegar do seu jeito
 
-Cada aba pode se comportar como **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Fixe as abas do dia a dia, arraste para mudar a ordem e solte links, documentos e pastas ali dentro. As páginas se ajustam ao painel, e o zoom fica guardado por site.
+Cada aba pode se comportar como **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Fixe as abas do dia a dia, arraste para mudar a ordem e solte links, documentos e pastas ali dentro. As páginas se ajustam ao painel, e o zoom fica guardado por site. No botão **Extensões** há um bloqueador de anúncios, que vale também para a música.
 
 <p align="center"><img src="docs/navegador.webp" alt="Navegador do Jarvis com abas fixas e a escolha do modo de navegação"></p>
 
@@ -163,7 +163,9 @@ As chaves ficam guardadas criptografadas pelo sistema (DPAPI no Windows, chaveir
 - **Bot sem conta:** responde 1 vez a cada 45 segundos.
 - **Spotify:** o player deles não funciona dentro de outros apps. O Jarvis toca a mesma música pelo YouTube Music.
 - **Chaves de segurança:** passkeys e chaves USB ficam desligadas nos sites abertos no Jarvis. Entre com senha, código ou celular.
-- **Navegadores:** o motor é sempre o Chromium do Jarvis. "Edge" ou "Firefox" mudam a busca, os favoritos e a proteção, com login separado do programa instalado. O Google às vezes recusa login em navegadores embutidos.
+- **Navegadores:** o motor é sempre o Chromium do Jarvis. "Edge" ou "Firefox" mudam a busca, os favoritos e a proteção, com login separado do programa instalado.
+- **Login do Google:** o Google costuma recusar o login dentro de outros apps. Quando isso acontece, o Jarvis oferece abrir no seu navegador.
+- **Bloqueador de anúncios:** vem desligado. O YouTube muda com frequência, então algum anúncio pode passar até as listas serem atualizadas. Se um site não abrir direito, desligue só nele.
 - **Tor:** esconde o seu IP, mas não disfarça o computador como o Tor Browser oficial.
 - **Ocultar IP:** os servidores do VPN Gate são de voluntários, guardam registros e não têm bloqueio automático se a VPN cair. Não use para nada sensível.
 - **Cotações:** podem ter até 15 minutos de atraso.
