@@ -51,7 +51,10 @@ As mensagens do WhatsApp e do Teams chegam como um balão na ilha, com um campo 
 <img src="docs/resposta.png" alt="Resposta rápida a uma mensagem">
 
 ### Navegador
-Abas de verdade dentro do painel. Em cada aba você escolhe como navegar: **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Arraste links, documentos e pastas de projeto para abrir ali mesmo.
+Abas de verdade dentro do painel. Em cada aba você escolhe como navegar: **Chrome**, **Edge**, **Firefox**, **DuckDuckGo** (privado) ou **Tor**. Arraste links, documentos e pastas de projeto para abrir ali mesmo. Fixe as abas que você usa sempre (clique direito na aba ou no alfinete da barra): elas ficam no começo e voltam quando o Jarvis abre. Arraste as abas para mudar a ordem.
+
+### Espaço de trabalho e acesso remoto
+Com o alfinete do topo, o painel fica aberto como uma janela comum: os outros programas podem ficar por cima dele. Arraste pelo topo para levá-lo para os lados; clique duplo maximiza. O botão **Conectar** pede o ID e abre **AnyDesk**, **TeamViewer**, **RustDesk** ou **Área de Trabalho Remota** já naquele computador, com a lista dos últimos. Senhas não passam pelo Jarvis.
 
 ### Ligações do Teams e do WhatsApp
 Quando alguém liga, a ilha mostra **Atender** e **Recusar**. Durante a chamada, ela vira o controle: microfone, câmera, compartilhar tela e desligar. Com o painel aberto, os mesmos botões ficam numa barra no topo.
@@ -168,6 +171,7 @@ As chaves ficam guardadas criptografadas pelo sistema (DPAPI no Windows, chaveir
 - **Resposta rápida e controle de chamada** dependem da página do WhatsApp Web e do Teams. Se a Microsoft ou a Meta mudarem a página, pode parar de funcionar até um ajuste.
 - **Bot sem conta:** responde 1 vez a cada 45 segundos.
 - **Spotify:** o player deles não funciona dentro de outros apps. O Jarvis toca a mesma música pelo YouTube Music.
+- **Chaves de segurança:** passkeys e chaves USB ficam desligadas nos sites abertos no Jarvis. Entre com senha, código ou celular.
 - **Navegadores:** o motor é sempre o Chromium do Jarvis. "Edge" ou "Firefox" mudam a busca, os favoritos e a proteção, com login separado do programa instalado. O Google às vezes recusa login em navegadores embutidos.
 - **Tor:** esconde o seu IP, mas não disfarça o computador como o Tor Browser oficial.
 - **Ocultar IP:** os servidores do VPN Gate são de voluntários, guardam registros e não têm bloqueio automático se a VPN cair. Não use para nada sensível.

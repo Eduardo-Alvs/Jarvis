@@ -72,7 +72,8 @@ function loadAcct(a) {
   el.addEventListener('page-title-updated', (e) => {
     if (CATALOG[a.svc].group === 'money') return;
     const m = e.title.match(/\(([\d.,]+)\)/);
-    unread[a.id] = m ? +m[1].replace(/[.,]/g, '') : 0;
+    const had = unread[a.id]; unread[a.id] = m ? +m[1].replace(/[.,]/g, '') : 0;
+    if (had != null && unread[a.id] > had) onUnreadUp(a);
     renderSegs(); renderCompact(); renderInbox();
   });
   if (!a.used) { a.used = true; jarvis.updateAccount(a.id, { used: true }); renderInbox(); } // da próxima vez já abre sozinho, para avisar das mensagens
@@ -133,7 +134,7 @@ function sortable(box, item, done) {
     const d = box.__d; if (!d) return;
     if (!segDrag) {
       if (Math.abs(e.clientX - d.x) < 6) return;
-      if (!d.b.isConnected) d.b = $$(item, box).find((x) => x.dataset.acct === d.b.dataset.acct); // redesenhou entre apertar e mover
+      if (!d.b.isConnected) d.b = $$(item, box).find((x) => (x.dataset.acct ?? x.dataset.wt) === (d.b.dataset.acct ?? d.b.dataset.wt)); // redesenhou entre apertar e mover
       if (!d.b) { box.__d = null; return; }
       segDrag = d; box.setPointerCapture(e.pointerId); box.classList.add('sorting'); d.b.classList.add('drag');
     }
@@ -376,7 +377,7 @@ const torWait = (t) => t?.mode === 'tor' && !isDocUrl(t.url) && torSt.state !== 
 const activeWeb = () => webTabs[webSel];
 function saveWeb() { // abas privadas (DuckDuckGo e Tor) não ficam guardadas
   const keep = webTabs.filter((t) => !WEB_MODES[t.mode]?.private);
-  localStorage.setItem('webTabs', JSON.stringify({ sel: Math.max(0, keep.indexOf(activeWeb())), tabs: keep.map((t) => ({ url: t.url, title: t.title, icon: t.icon, path: t.path, mode: t.mode })) })); }
+  localStorage.setItem('webTabs', JSON.stringify({ sel: Math.max(0, keep.indexOf(activeWeb())), tabs: keep.map((t) => ({ url: t.url, title: t.title, icon: t.icon, path: t.path, mode: t.mode, pin: t.pin })) })); }
 function restoreWeb() {
   try {
     const s = JSON.parse(localStorage.getItem('webTabs') || '{}');
@@ -417,8 +418,9 @@ function webOpen(url, background, mode) {
   if (!activeWeb().url && !background && activeWeb().mode === mode) webGo(url);
   else {
     const t = { ...blankTab(mode), url };
-    webTabs.splice(webSel + 1, 0, t);
-    if (background) wake(t); else webSel++;
+    const at = Math.max(webSel + 1, pinCount()); // as fixas ficam sempre juntas no começo
+    webTabs.splice(at, 0, t);
+    if (background) wake(t); else webSel = at;
   }
   saveWeb();
   if (!background) { pinned = true; expand('web'); }
@@ -444,13 +446,25 @@ function openSite(name, noModes) {
   return false;
 }
 function webNew(mode) { webTabs.push(blankTab(WEB_MODES[mode] ? mode : WEB_MODES[activeWeb()?.mode]?.private ? activeWeb().mode : webMode)); webSel = webTabs.length - 1; renderWeb(); saveWeb(); $('#webAddr').focus(); }
-function webClose(i) {
+function webClose(i, force) {
+  if (webTabs[i]?.pin && !force) return;
   const gone = webTabs[i]?.mode; webTabs[i]?.el?.remove(); webTabs.splice(i, 1);
   if (WEB_MODES[gone]?.private && !webTabs.some((t) => t.mode === gone && t.url)) jarvis.webClear(gone);
   if (!webTabs.length) webTabs = [blankTab()];
   if (i < webSel || webSel >= webTabs.length) webSel = Math.max(0, webSel - 1);
   renderWeb(); saveWeb();
 }
+const pinCount = () => webTabs.filter((t) => t.pin).length;
+const canPin = (t) => !!t?.url && (isDocUrl(t.url) || !WEB_MODES[t.mode]?.private); // as privadas somem ao fechar o Jarvis
+/** Fixa ou solta a aba: fixa fica no começo, só com o ícone, e não fecha sem querer. */
+function webPin(i) {
+  const t = webTabs[i], cur = activeWeb(); if (!t || (!t.pin && !canPin(t))) return;
+  webTabs.splice(i, 1); t.pin = !t.pin;
+  webTabs.splice(pinCount(), 0, t); // conta sem ela: vai para o fim das fixas ou logo depois delas
+  webSel = webTabs.indexOf(cur); renderWeb(); saveWeb();
+}
+function webDup(i) { const t = webTabs[i]; if (!t?.url) return; const at = Math.max(i + 1, pinCount()); webTabs.splice(at, 0, { ...blankTab(t.mode), url: t.url, title: t.title, icon: t.icon, path: t.path }); webSel = at; renderWeb(); saveWeb(); }
+function webCloseOthers(i) { const keep = webTabs[i]; for (const t of [...webTabs]) if (t !== keep && !t.pin) webClose(webTabs.indexOf(t)); webSel = webTabs.indexOf(keep); renderWeb(); saveWeb(); }
 function renderWeb() {
   const t = activeWeb();
   if (currentTab === 'web') wake(t);
@@ -460,11 +474,14 @@ function renderWeb() {
   if (currentTab === 'web' && t.el) setTimeout(() => { if (activeWeb() === t && document.activeElement?.tagName !== 'INPUT') t.el?.focus(); }, 60);
 }
 function renderWebTabs() {
-  fillRow($('#webTabs'), webTabs.map((t, i) => `<div class="wtab ${i === webSel ? 'on' : ''}" data-wt="${i}" data-mode="${t.mode}" title="${esc(t.title || t.url || 'Nova aba')}">${t.loading ? '<span class="spin"></span>' : t.icon ? `<img src="${esc(t.icon)}" alt="">` : WEB_MODES[t.mode]?.private && !isDocUrl(t.url) ? modeIcon(t.mode) : icon(isDocUrl(t.url) ? 'file' : 'web')}<span>${esc(t.title || (isDocUrl(t.url) ? (t.path || 'Documento').split(/[\\/]/).pop() : t.url ? t.url.replace(/^https?:\/\/(www\.)?/, '') : 'Nova aba'))}</span><button type="button" data-wx="${i}" title="Fechar aba (Ctrl+W)">${icon('close')}</button></div>`).join('')
+  if (segDrag) return; // arrastando uma aba
+  fillRow($('#webTabs'), webTabs.map((t, i) => `<div class="wtab ${i === webSel ? 'on' : ''} ${t.pin ? 'pin' : ''}" data-wt="${i}" data-mode="${t.mode}" title="${esc(t.title || t.url || 'Nova aba')}">${t.loading ? '<span class="spin"></span>' : t.icon ? `<img src="${esc(t.icon)}" alt="">` : WEB_MODES[t.mode]?.private && !isDocUrl(t.url) ? modeIcon(t.mode) : t.pin && !isDocUrl(t.url) ? `<span class="svc-l">${letter(t.title || t.url.replace(/^https?:\/\/(www\.)?/, ''))}</span>` : icon(isDocUrl(t.url) ? 'file' : 'web')}<span>${esc(t.title || (isDocUrl(t.url) ? (t.path || 'Documento').split(/[\\/]/).pop() : t.url ? t.url.replace(/^https?:\/\/(www\.)?/, '') : 'Nova aba'))}</span>${t.pin ? '' : `<button type="button" data-wx="${i}" title="Fechar aba (Ctrl+W)">${icon('close')}</button>`}</div>`).join('')
     + `<button type="button" class="hbtn" data-wnew title="Nova aba (Ctrl+T)">${icon('plus')}</button>`);
 }
 function renderWebBar() {
   const t = activeWeb(); let back = false, fwd = false;
+  $('#webPin').disabled = !t.pin && !canPin(t); $('#webPin').classList.toggle('on', !!t.pin); $('#webPin').setAttribute('aria-pressed', !!t.pin);
+  $('#webPin').title = t.pin ? 'Soltar esta aba' : t.url && !canPin(t) ? 'Abas privadas não podem ser fixadas' : 'Fixar esta aba';
   try { back = !!t.el?.canGoBack(); fwd = !!t.el?.canGoForward(); } catch { /* ainda sem página */ }
   $('#webBack').disabled = !back; $('#webFwd').disabled = !fwd; $('#webReload').disabled = $('#webExt').disabled = !t.url;
   fillRow($('#modeBtn'), modeIcon(t.mode) + icon('down')); $('#modeBtn').hidden = isDocUrl(t.url);
@@ -475,11 +492,35 @@ function renderWebBar() {
 $('#webTabs').addEventListener('click', (e) => {
   const x = e.target.closest('[data-wx]'), t = e.target.closest('[data-wt]');
   if (x) return webClose(+x.dataset.wx);
-  if (e.target.closest('[data-wnew]')) return webNew();
+  if (e.target.closest('[data-wnew]')) { webNew(); $('#webTabs').scrollLeft = 1e6; return; }
   if (t) { webSel = +t.dataset.wt; renderWeb(); saveWeb(); }
 });
 $('#webTabs').addEventListener('auxclick', (e) => { const t = e.target.closest('[data-wt]'); if (t && e.button === 1) webClose(+t.dataset.wt); });
+sortable($('#webTabs'), '[data-wt]', () => {
+  const cur = activeWeb(), l = $$('#webTabs [data-wt]').map((x) => webTabs[+x.dataset.wt]);
+  webTabs = [...l.filter((t) => t.pin), ...l.filter((t) => !t.pin)]; webSel = webTabs.indexOf(cur); renderWeb(); saveWeb();
+});
 $('#webTabs').addEventListener('wheel', (e) => { $('#webTabs').scrollLeft += e.deltaY; }, { passive: true });
+$('#webTabs').addEventListener('error', (e) => { // ícone que o site anuncia mas não entrega
+  const t = webTabs[e.target.closest?.('[data-wt]')?.dataset.wt]; if (t && e.target.tagName === 'IMG' && e.target.getAttribute('src') === t.icon) { t.icon = ''; renderWebTabs(); }
+}, true);
+$('#webTabs').addEventListener('contextmenu', (e) => {
+  const b = e.target.closest('[data-wt]'); if (!b) return; e.preventDefault();
+  const i = +b.dataset.wt, t = webTabs[i], m = $('#tabMenu'), main = $('#main').getBoundingClientRect();
+  const it = (act, ic, txt, off) => `<button type="button" data-tm="${act}" ${off ? 'disabled' : ''}>${icon(ic)}${txt}</button>`;
+  m.innerHTML = it('pin', 'pin', t.pin ? 'Soltar aba' : 'Fixar aba', !t.pin && !canPin(t)) + it('dup', 'plus', 'Duplicar aba', !t.url) + it('close', 'close', 'Fechar aba') + it('others', 'close', 'Fechar as outras', !webTabs.some((x) => x !== t && !x.pin));
+  m.__t = t; m.hidden = false; m.style.left = Math.min(e.clientX - main.left, main.width - 210) + 'px';
+  $('button:not(:disabled)', m)?.focus();
+});
+const closeTabMenu = () => { $('#tabMenu').hidden = true; };
+$('#tabMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tm]'); if (!b) return; const i = webTabs.indexOf($('#tabMenu').__t); closeTabMenu(); if (i < 0) return;
+  ({ pin: () => webPin(i), dup: () => webDup(i), close: () => webClose(i, true), others: () => webCloseOthers(i) })[b.dataset.tm]();
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#tabMenu')) closeTabMenu(); });
+window.addEventListener('blur', closeTabMenu);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tabMenu').hidden) { e.stopImmediatePropagation(); closeTabMenu(); } }, true);
+$('#webPin').innerHTML = icon('pin'); $('#webPin').addEventListener('click', () => webPin(webSel));
 $('#webBack').innerHTML = icon('back'); $('#webFwd').innerHTML = icon('forward'); $('#webReload').innerHTML = icon('refresh');
 $('#webExt').innerHTML = icon('external'); $('#webSideBtn').innerHTML = icon('panel');
 const webActs = {
@@ -518,6 +559,7 @@ function toggleModes(on = $('#modeBox').hidden) {
 /** Troca o navegador da aba; a página atual recarrega nele. As próximas abas seguem a escolha, menos nos privados. */
 function setMode(k) {
   const t = activeWeb(), old = t.mode; toggleModes(false); if (!WEB_MODES[k] || k === old) return;
+  if (t.pin && WEB_MODES[k].private) webPin(webSel);
   t.el?.remove(); t.el = null; t.mode = k; t.icon = '';
   if (!WEB_MODES[k].private) { webMode = k; localStorage.setItem('webMode', k); }
   if (WEB_MODES[old].private && !webTabs.some((x) => x.mode === old && x.url)) jarvis.webClear(old);

@@ -24,6 +24,9 @@ const IS_WIN = process.platform === 'win32';
 const lx = IS_WIN ? null : require('./linux');
 // Linux: janela transparente precisa disso em alguns ambientes
 if (!IS_WIN) app.commandLine.appendSwitch('enable-transparent-visuals');
+// sem chave de segurança/passkey nos sites: o Windows abria o pedido de "chave externa" a toda hora
+app.commandLine.appendSwitch('disable-blink-features', 'WebAuth');
+const remote = require('./remote');
 
 // Sites como WhatsApp Web recusam o user agent padrão do Electron.
 app.userAgentFallback = app.userAgentFallback
@@ -124,6 +127,21 @@ function publicConfig() {
 
 // ---------------------------------------------------------------- windows
 let island, chatWin, tray, quitting = false;
+let onTop = true; // false: painel aberto e fixado, vira uma janela comum (com botão na barra de tarefas)
+function setOnTop(on) {
+  if (on === onTop || !island || island.isDestroyed()) return;
+  onTop = on;
+  if (on) island.setAlwaysOnTop(true, 'screen-saver'); else island.setAlwaysOnTop(false);
+  island.setSkipTaskbar(on);
+  for (const w of loginWins) if (!w.isDestroyed()) { if (on) w.setAlwaysOnTop(true, 'screen-saver'); else w.setAlwaysOnTop(false); }
+}
+ipcMain.on('island:workspace', (_e, on) => setOnTop(!on));
+/** Aviso com o painel atrás de outra janela: ligação traz para a frente sem roubar o teclado; o resto pisca na barra de tarefas. */
+ipcMain.on('island:attention', (_e, urgent) => {
+  if (onTop || !island.isVisible() || island.isFocused()) return;
+  if (urgent) { island.setAlwaysOnTop(true); island.moveTop(); setTimeout(() => { if (!onTop) island.setAlwaysOnTop(false); }, 300); }
+  else if (IS_WIN) { island.flashFrame(true); island.once('focus', () => island.flashFrame(false)); }
+});
 const PAD = 14, TOP = 6;
 
 function createIsland() {
@@ -140,6 +158,7 @@ function createIsland() {
   island.setVisibleOnAllWorkspaces(true);
   setInterval(() => {
     if (island.isDestroyed() || !island.isVisible()) return;
+    if (!onTop) return keepPlaced(); // fixado como espaço de trabalho: outros programas podem ficar por cima
     island.setAlwaysOnTop(true, 'screen-saver');
     if (!loginWins.size) island.moveTop(); // janela de login do Social aberta: deixa ela por cima
     keepPlaced();
@@ -252,7 +271,8 @@ ipcMain.on('island:drag', (_e, phase) => {
     return;
   }
   if (phase === 'start') {
-    const grab = screen.getCursorScreenPoint().x - island.getBounds().x;
+    // saindo do maximizado o painel encolhe: se o cursor ficou fora dele, o painel vem até o cursor
+    const grab = Math.min(Math.max(screen.getCursorScreenPoint().x - island.getBounds().x, 80), Math.max(80, islandSize[0] - 80));
     clearInterval(dragT);
     dragT = setInterval(() => {
       const [W, H] = islandSize;
@@ -282,6 +302,7 @@ function openChat(service, extra = {}) {
 
 function toggleExpand(mode) {
   if (!island.isVisible()) { mode = 'open'; island.show(); }
+  if (!onTop && !island.isFocused()) mode = 'open'; // está atrás de outra janela: o atalho traz para a frente em vez de fechar
   island.webContents.send('island:toggle', mode);
   island.focus();
 }
@@ -313,6 +334,7 @@ function buildTrayMenu() {
     { label: 'Esconder tudo', click: () => hideIsland() },
     { label: 'Ouvir comando  (Ctrl+Alt+Espaço)', click: () => { island.showInactive(); island.webContents.send('voice:ptt'); } },
     { label: 'WhatsApp', click: () => openChat('whatsapp') },
+    { label: 'Conectar a um computador', click: () => { toggleExpand('open'); island.webContents.send('remote:open'); } },
     { type: 'separator' },
     { label: 'Recarregar', click: () => island.reload() },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
@@ -982,6 +1004,25 @@ ipcMain.handle('apps:launch', async (_e, id, files = []) => wrap(async () => {
   return true;
 }));
 
+// ---------------------------------------------------------------- acesso remoto
+ipcMain.handle('remote:list', async () => wrap(async () => {
+  const l = await remote.list();
+  await Promise.all(l.map(async ({ path: p }) => { if (p && !mixIcons['r:' + p]) mixIcons['r:' + p] = await app.getFileIcon(p, { size: 'large' }).then((i) => i.toDataURL(), () => ''); }));
+  return l.map(({ path: p, ...a }) => ({ ...a, installed: !!p || !!a.web, icon: mixIcons['r:' + p] || '' }));
+}));
+// ícones oficiais em alta: demoram alguns segundos na primeira vez, então chegam depois da lista
+let remoteIcons = null;
+ipcMain.handle('remote:icons', () => (remoteIcons ||= (async () => {
+  const l = await remote.list(), paths = l.map((a) => a.path).filter(Boolean), out = {};
+  const [r, web] = await Promise.all([getIcons(paths, 64).catch(() => ({})), Promise.all(l.filter((a) => a.web || (a.id === 'rustdesk' && a.path)).map(async (a) => [a.id, await siteIcon(a.site).catch(() => '')]))]);
+  for (const a of l) if (r[a.path]) out[a.id] = mixIcons['r:' + a.path] = r[a.path];
+  for (const [id, ic] of web) if (ic) out[id] = ic;
+  return out;
+})()));
+ipcMain.handle('remote:connect', (_e, app2, id) => wrap(async () => {
+  const r = await remote.connect(String(app2), id); if (r.copy) clipboard.writeText(r.id); return r;
+}));
+
 // ---------------------------------------------------------------- notificações do celular (ntfy)
 let ntfyAbort;
 const recentNotifs = [];
@@ -1261,7 +1302,7 @@ function openMailto(url) {
   let to = u.pathname; try { to = decodeURIComponent(to); } catch { /* usa como veio */ }
   for (const [k, v] of [['to', [to, f.to].filter(Boolean).join(',')], ['cc', f.cc], ['bcc', f.bcc], [gm ? 'su' : 'subject', f.subject], ['body', f.body]]) if (v) q.set(k, v);
   const win = new BrowserWindow({ ...JARVIS_WIN, width: 900, height: 760, minWidth: 360, minHeight: 480, title: a.name, webPreferences: { partition: a.part, contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  win.setAlwaysOnTop(true, 'screen-saver'); win.loadURL(CATALOG[a.svc].compose + q.toString().replace(/\+/g, '%20')).catch(() => {}); win.focus();
+  if (onTop) win.setAlwaysOnTop(true, 'screen-saver'); win.loadURL(CATALOG[a.svc].compose + q.toString().replace(/\+/g, '%20')).catch(() => {}); win.focus();
 }
 const webOpen = (url, background, mode) => island?.webContents.send('web:open', { url, background: !!background, mode: mode || '' });
 app.on('web-contents-created', (_e, wc) => {
@@ -1324,7 +1365,7 @@ app.on('web-contents-created', (_e, wc) => {
     }
     if (acct?.svc === 'teams') return;
     loginWins.add(win);
-    win.setAlwaysOnTop(true, 'screen-saver');
+    if (onTop) win.setAlwaysOnTop(true, 'screen-saver');
     win.focus();
     win.on('closed', () => loginWins.delete(win));
   });
@@ -1473,7 +1514,14 @@ const WA_CALL_JS = String.raw`(async (act) => {
   const cam = find(/camera|video/, /chamada de video|video call/);
   const share = find(/compartilhar|share screen|apresentar/);
   const pressed = (x) => x && (x.b.getAttribute('aria-pressed') === 'true' || x.b.getAttribute('aria-checked') === 'true');
-  const muted = mic ? (/ativar|unmute|ligar|turn on/.test(mic.l) || (pressed(mic) && /mudo|mute/.test(mic.l))) : null;
+  // o botão diz o que ele FAZ: "Desativar mudo" = está mudo; "Ativar mudo" = está falando
+  const micMuted = (label, st) => {
+    const l = (label || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    if (/\bunmute|\bdesmutar|\b(desativar|desligar|tirar|sair) (o |do )?mudo|\b(ativar|reativar|ligar) (o |seu )?(microfone|mic|som|audio)\b|turn on/.test(l)) return true;
+    if (/\bmute\b|\bmutar|\bsilenciar|\b(ativar|ligar) (o )?mudo|\b(desativar|desligar) (o |seu )?(microfone|mic|som|audio)\b|turn off/.test(l)) return false;
+    return /mic-off|muted/.test(st || '') ? true : /^mic/.test(st || '') ? false : null;
+  };
+  const said = mic ? micMuted(mic.l) : null, muted = mic ? (/^(mudo|mute)$/.test(mic.l) || said === null ? !!pressed(mic) : said) : null;
   const video = cam ? (/desativar|desligar|turn off|stop|parar/.test(cam.l)) : null;
   const click = (x) => { if (!x) return false; x.b.click(); return true; };
   let ok = true;

@@ -694,3 +694,30 @@ input[type=range]:focus-visible { outline: 2px solid var(--blue); outline-offset
 /* arrastar contas para mudar a ordem; ícone no lugar da letra */
 .seg button { position: relative; } .seg.sorting, .seg.sorting button { cursor: grabbing; } .seg button.drag { z-index: 2; background: var(--s3); color: var(--t1); box-shadow: 0 6px 16px rgba(0, 0, 0, .55), inset 0 0 0 1px var(--line2); }
 .svc-l svg.i { width: 64%; height: 64%; }
+/* abas fixas, menu da aba e botão de nova aba sempre à vista */
+.wtab.pin { flex: 0 0 38px; min-width: 38px; padding: 0; justify-content: center; } .wtab.pin > span:not(.spin, .svc-l) { display: none; } .wtab.pin > .svc-l { flex: none; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; display: grid; place-items: center; } .wtab.pin:not(.on) { background: var(--s1); }
+.web-tabs [data-wnew] { position: sticky; right: 0; background: var(--s2); color: var(--t1); } .web-tabs [data-wnew]:hover { background: var(--s3); }
+#webPin.on { color: var(--t1); background: var(--s3); } .hbtn:disabled { opacity: .35; pointer-events: none; }
+#tabMenu { position: absolute; top: 48px; width: 200px; background: var(--s2); border-radius: 12px; padding: 5px; z-index: 10; box-shadow: inset 0 0 0 1px var(--line2), 0 14px 34px rgba(0, 0, 0, .7); }
+#tabMenu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 9px; border-radius: 8px; text-align: left; } #tabMenu button:hover, #tabMenu button:focus-visible { background: var(--s3); } #tabMenu button:disabled { opacity: .4; pointer-events: none; } #tabMenu svg.i { width: 14px; height: 14px; color: var(--t2); }
+
+/* notificação com o painel aberto: cartão no canto, por cima da página */
+.a-close { display: none; }
+#island[data-state="expanded"] .v-activity.has { inset: 58px 18px auto auto; width: 390px; background: var(--s2); border-radius: 16px; padding: 14px 16px; z-index: 12; opacity: 1; pointer-events: auto; box-shadow: inset 0 0 0 1px var(--line2), 0 14px 34px rgba(0, 0, 0, .7); cursor: default; }
+#island[data-state="expanded"]:has(#callBar:not([hidden])) .v-activity.has { top: 116px; }
+#island[data-state="expanded"] .v-activity.has .a-close { display: grid; position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; } #island[data-state="expanded"] .v-activity.has .a-close svg.i { width: 13px; height: 13px; }
+#island[data-state="expanded"] .v-activity.has .a-row { padding-right: 24px; } #island[data-state="expanded"] .v-activity.has .a-icon, #island[data-state="expanded"] .v-activity.has .a-reply input { background: var(--s3); }
+
+/* conectar (acesso remoto) */
+#connBox { position: absolute; top: 52px; right: 18px; width: 360px; max-height: calc(100% - 70px); overflow-y: auto; background: var(--s2); border-radius: 16px; padding: 14px; z-index: 11; box-shadow: inset 0 0 0 1px var(--line2), 0 14px 34px rgba(0, 0, 0, .7); }
+#connForm { display: flex; flex-direction: column; gap: 9px; } #connForm h3 { margin: 0 0 2px; color: var(--t1); font-size: 14px; } #connForm input { background: var(--s3); height: 36px; } #connForm small { color: var(--t2); font-size: 12px; line-height: 1.45; } #connForm p { margin: 0; font-size: 12.5px; } #connForm .ok { color: var(--green); } #connId { font-variant-numeric: tabular-nums; }
+.conn-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; } .conn-apps button { display: flex; align-items: center; gap: 9px; padding: 8px 9px; border-radius: 10px; text-align: left; color: var(--t2); font-size: 12.5px; line-height: 1.25; } .conn-apps button:hover { background: var(--s3); } .conn-apps button.on { background: var(--s3); color: var(--t1); box-shadow: inset 0 0 0 1px var(--line2); } .conn-apps .empty { grid-column: 1 / -1; }
+#connBox img, #connBox .svc-l { width: 22px; height: 22px; flex: none; border-radius: 5px; object-fit: contain; font-size: 12px; } #connBox .mix-sep { margin-top: 12px; }
+.conn-row { display: flex; align-items: center; border-radius: 10px; } .conn-row:hover { background: var(--s3); } .conn-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 7px 8px; text-align: left; } .conn-row .txt { min-width: 0; } .conn-row b, .conn-row small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .conn-row b { font-weight: 600; } .conn-row small { color: var(--t2); font-size: 11.5px; } .conn-row .hbtn svg.i { width: 12px; height: 12px; }
+.conn-off { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 2px; } .conn-off button { padding: 5px 10px; border-radius: 8px; background: var(--s3); color: var(--t2); font-size: 12px; } .conn-off button:hover { color: var(--t1); }
+#connForm .btn { justify-content: center; text-align: center; }
+
+/* arrastar o painel e as abas */
+#grab { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 160px; height: 13px; z-index: 10; cursor: grab; } #grab::after { content: ''; position: absolute; top: 5px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--s3); transition: background .15s; } #grab:hover::after { background: var(--t3); }
+#island.moving, #island.moving * { cursor: grabbing !important; }
+.wtab.drag { z-index: 2; background: var(--s3); color: var(--t1); box-shadow: 0 6px 16px rgba(0, 0, 0, .55), inset 0 0 0 1px var(--line2); } .wtab { position: relative; } .web-tabs [data-wnew] { z-index: 3; }

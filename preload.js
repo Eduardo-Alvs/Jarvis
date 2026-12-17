@@ -68,6 +68,12 @@ contextBridge.exposeInMainWorld('jarvis', {
 
   transcribe: (audio, mime) => ipcRenderer.invoke('voice:transcribe', { audio, mime }),
   onPushToTalk: on('voice:ptt'),
+  workspace: (on) => ipcRenderer.send('island:workspace', on),
+  attention: (urgent) => ipcRenderer.send('island:attention', urgent),
+  remoteIcons: () => ipcRenderer.invoke('remote:icons'),
+  remoteList: () => ipcRenderer.invoke('remote:list'),
+  remoteConnect: (app, id) => ipcRenderer.invoke('remote:connect', app, id),
+  onRemoteOpen: on('remote:open'),
 
   addApps: (items) => ipcRenderer.invoke('apps:add', items),
   removeApp: (id) => ipcRenderer.invoke('apps:remove', id),

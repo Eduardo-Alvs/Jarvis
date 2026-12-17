@@ -93,6 +93,69 @@ async function volumeOf(name, v) {
   await mixVol(r.key, v); return true;
 }
 
+// ---------------------------------------------------------------- conectar (acesso remoto)
+// Guarda só ID, nome e programa. Senha nenhuma: quem pede é o próprio programa.
+let conn = { open: false, apps: [], app: localStorage.getItem('conn.app') || '', id: '', name: '', msg: '', err: '', busy: false };
+let connRec = []; try { connRec = JSON.parse(localStorage.getItem('conn.recent') || '[]'); } catch { /* começa vazio */ }
+const connApp = (id) => conn.apps.find((a) => a.id === id);
+const connIc = (a) => (a?.icon ? `<img src="${esc(a.icon)}" alt="">` : `<span class="svc-l">${letter(a?.name || '?')}</span>`);
+const fmtId = (id) => (/^\d{9,10}$/.test(id) ? id.replace(/\B(?=(\d{3})+$)/g, ' ') : id);
+function renderConn() {
+  if (!conn.open) return;
+  const on = conn.apps.filter((a) => a.installed), off = conn.apps.filter((a) => !a.installed), cur = connApp(conn.app);
+  const foc = document.activeElement?.id;
+  $('#connBox').innerHTML = `<form id="connForm"><h3>Conectar a um computador</h3>
+    <div class="conn-apps" role="radiogroup" aria-label="Programa">${on.map((a) => `<button type="button" role="radio" aria-checked="${a.id === conn.app}" class="${a.id === conn.app ? 'on' : ''}" data-conn-app="${a.id}">${connIc(a)}<span>${esc(a.name)}</span></button>`).join('') || '<div class="empty"><span class="spin"></span></div>'}</div>
+    <input id="connId" value="${esc(conn.id)}" placeholder="${esc(cur?.hint || 'ID do computador')}" aria-label="ID do computador" autocomplete="off" spellcheck="false">
+    <input id="connName" value="${esc(conn.name)}" placeholder="Nome para lembrar (opcional)" aria-label="Nome" maxlength="40" autocomplete="off">
+    ${cur && !cur.direct ? `<small>O ${esc(cur.name)} não recebe o ID pronto: eu abro e deixo o ID copiado, é só colar.</small>` : ''}
+    ${conn.err ? `<p class="err" role="alert">${esc(conn.err)}</p>` : conn.msg ? `<p class="ok" role="status">${esc(conn.msg)}</p>` : ''}
+    <button type="submit" class="btn primary" ${conn.busy || !cur ? 'disabled' : ''}>${conn.busy ? 'Abrindo…' : 'Conectar'}</button></form>
+    ${connRec.length ? `<div class="mix-sep">Recentes</div>${connRec.map((r, i) => `<div class="conn-row"><button type="button" data-conn-rec="${i}" title="Conectar de novo">${connIc(connApp(r.app))}<span class="txt"><b>${esc(r.name || fmtId(r.id))}</b><small>${esc([r.name && fmtId(r.id), connApp(r.app)?.name].filter(Boolean).join(' · '))}</small></span></button><button type="button" class="hbtn" data-conn-del="${i}" title="Tirar da lista" aria-label="Tirar ${esc(r.name || r.id)} da lista">${icon('close')}</button></div>`).join('')}` : ''}
+    ${off.length ? `<div class="mix-sep">Não instalados (baixar)</div><div class="conn-off">${off.map((a) => `<button type="button" data-conn-site="${esc(a.site)}">${esc(a.name)}</button>`).join('')}</div>` : ''}`;
+  if (foc === 'connId' || foc === 'connName') $('#' + foc).focus();
+}
+async function openConn(id, app) {
+  conn = { ...conn, open: true, msg: '', err: '', id: id || '', name: '' };
+  toggleMix(false); $('#connBox').hidden = false; $('#connBtn').classList.add('on'); $('#connBtn').setAttribute('aria-expanded', true);
+  renderConn(); $('#connId').focus();
+  const r = await jarvis.remoteList(); if (!r.ok) conn.err = r.error; else conn.apps = r.data;
+  if (app) conn.app = app;
+  if (!connApp(conn.app)?.installed) conn.app = conn.apps.find((a) => a.installed)?.id || '';
+  renderConn();
+  const ic = await jarvis.remoteIcons().catch(() => ({})); // troca só as figuras, sem mexer no que está sendo digitado
+  for (const a of conn.apps) if (ic[a.id]) a.icon = ic[a.id];
+  for (const b of $$('#connBox [data-conn-app], #connBox [data-conn-rec]')) {
+    const a = connApp(b.dataset.connApp || connRec[+b.dataset.connRec]?.app);
+    if (a?.icon) b.firstElementChild.outerHTML = connIc(a);
+  }
+}
+function closeConn() { conn.open = false; $('#connBox').hidden = true; $('#connBtn').classList.remove('on'); $('#connBtn').setAttribute('aria-expanded', false); }
+async function doConn(app, id, name) {
+  if (conn.busy) return; conn = { ...conn, busy: true, err: '', msg: '' }; renderConn();
+  const r = await jarvis.remoteConnect(app, id); conn.busy = false;
+  if (!r.ok) { conn.err = r.error; renderConn(); return $('#connId')?.focus(); }
+  const old = connRec.find((x) => x.app === app && x.id === r.data.id);
+  connRec = [{ app, id: r.data.id, name: name || old?.name || '' }, ...connRec.filter((x) => x !== old)].slice(0, 12);
+  localStorage.setItem('conn.recent', JSON.stringify(connRec)); localStorage.setItem('conn.app', app); conn.app = app;
+  conn.msg = r.data.copy ? 'ID copiado: cole no programa que abriu.' : `Abrindo o ${connApp(app)?.name || 'programa'}…`; conn.id = conn.name = ''; renderConn();
+  if (r.data.web) { closeConn(); webOpen(r.data.web); }
+}
+$('#connBtn').innerHTML = icon('connect');
+$('#connBtn').addEventListener('click', () => (conn.open ? closeConn() : openConn()));
+$('#connBox').addEventListener('input', (e) => { if (e.target.id === 'connId') conn.id = e.target.value; if (e.target.id === 'connName') conn.name = e.target.value; });
+$('#connBox').addEventListener('submit', (e) => { e.preventDefault(); doConn(conn.app, conn.id, conn.name.trim()); });
+$('#connBox').addEventListener('click', (e) => {
+  const d = e.target.closest('button')?.dataset; if (!d) return;
+  if (d.connApp) { conn.app = d.connApp; conn.err = ''; renderConn(); $('#connId').focus(); }
+  if (d.connRec) { const r = connRec[+d.connRec]; doConn(r.app, r.id, r.name); }
+  if (d.connDel) { connRec.splice(+d.connDel, 1); localStorage.setItem('conn.recent', JSON.stringify(connRec)); renderConn(); }
+  if (d.connSite) { closeConn(); webOpen(d.connSite); }
+});
+document.addEventListener('pointerdown', (e) => { if (conn.open && !e.target.closest('#connBox, #connBtn')) closeConn(); });
+document.addEventListener('keydown', (e) => { if (conn.open && e.key === 'Escape') { e.stopImmediatePropagation(); closeConn(); $('#connBtn').focus(); } }, true);
+jarvis.onRemoteOpen(() => openConn());
+
 // ---------------------------------------------------------------- VPN
 let vpnI = { installed: true, profiles: [], states: [] }, vpnStates = [], vpnIp = null, vpnIpErr = '', vpnCountries = [], vpnErr = '', vpnNote = '', vpnQ = '', vpnBusy = '', vpnCc = localStorage.getItem('vpnCc') || '', vpnSig = '';
 const VPN_TXT = { connecting: 'Conectando…', connected: 'Conectada', reconnecting: 'Reconectando…', error: 'Não conectou' };

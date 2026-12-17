@@ -64,7 +64,7 @@ function Get-State {
     $mic = ($b | Where-Object Id -eq 'mute' | Select-Object -First 1).Name
     $cam = ($b | Where-Object Id -eq 'video' | Select-Object -First 1).Name
     # o nome do botão diz o que ele FAZ: "Desativar mudo" = está mudo; "Desativar câmera" = câmera ligada
-    $muted = $null; if ($mic) { $muted = [bool]($mic -match 'desativar mudo|unmute|ativar (o )?microfone|turn on mic') }
+    $muted = $null; if ($mic) { $muted = [bool]($mic -match '\bdesativar (o )?mudo|\bunmute|\b(re)?ativar (o )?(microfone|som)|\bligar (o )?microfone|turn on mic') }
     $video = $null; if ($cam) { $video = [bool]($cam -match 'desativar (a )?c[aâ]mera|desligar (a )?c[aâ]mera|turn camera off|turn off camera|stop video') }
     return @{ ok = $true; found = $true; inCall = [bool]($b | Where-Object Id -eq 'hangup'); muted = $muted; video = $video; title = $w.Current.Name }
 }

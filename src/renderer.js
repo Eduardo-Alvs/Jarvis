@@ -31,6 +31,7 @@ const P = {
   edit: '<path d="M4 20l.9-4L16.2 4.7a1.8 1.8 0 0 1 2.6 0l.5.5a1.8 1.8 0 0 1 0 2.6L8 19.1z"/>',
   forward: '<path d="M9 5l7 7-7 7"/>',
   panel: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/>',
+  connect: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20h8M9 10.5h6M12.5 8l2.5 2.5-2.5 2.5"/>',
   screen: '<rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="M8 21h8"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
@@ -142,12 +143,12 @@ function renderMini() {
 let fixed = localStorage.getItem('fixed') === '1', maxed = localStorage.getItem('maxed') === '1', panelOpen = false, hiddenAll = false;
 function renderWinBtns() {
   $('#pinBtn').innerHTML = icon('pin'); $('#pinBtn').classList.toggle('on', fixed);
-  $('#pinBtn').title = fixed ? 'Soltar: volta a fechar ao clicar fora' : 'Fixar: o painel fica aberto até você fechar';
+  $('#pinBtn').title = fixed ? 'Soltar: volta a fechar ao clicar fora e a ficar por cima de tudo' : 'Fixar: o painel fica aberto e os outros programas podem ficar por cima dele';
   $('#pinBtn').setAttribute('aria-pressed', fixed);
   $('#maxBtn').innerHTML = icon(maxed ? 'unmaximize' : 'maximize'); $('#maxBtn').title = maxed ? 'Tamanho normal' : 'Maximizar';
   $('#hideBtn').innerHTML = icon('hide'); $('#hideBtn').title = 'Minimizar totalmente (Ctrl+Alt+J traz de volta)';
 }
-$('#pinBtn').addEventListener('click', () => { fixed = !fixed; localStorage.setItem('fixed', fixed ? '1' : '0'); renderWinBtns(); });
+$('#pinBtn').addEventListener('click', () => { fixed = !fixed; localStorage.setItem('fixed', fixed ? '1' : '0'); renderWinBtns(); syncWork(); });
 $('#maxBtn').addEventListener('click', () => { maxed = !maxed; localStorage.setItem('maxed', maxed ? '1' : '0'); renderWinBtns(); setState('expanded'); });
 $('#hideBtn').addEventListener('click', () => jarvis.hide());
 jarvis.onHidden(() => { hiddenAll = true; collapse(true); });
@@ -175,10 +176,12 @@ function sizeFor(s) {
   if (s === 'call') return [470, 52];
   return [hasMusic() ? 360 : 270, 38];
 }
+/** Fixado e aberto: janela de trabalho comum. Recolhido: volta a ficar por cima de tudo. */
+const syncWork = () => jarvis.workspace(fixed && state === 'expanded');
 let stateSeq = 0;
 async function setState(s) {
   const [w, h] = sizeFor(s);
-  state = s;
+  state = s; syncWork();
   const seq = ++stateSeq; // uma mudança mais nova cancela a anterior que ainda espera a janela
   clearTimeout(shrinkT);
   const gw = Math.max(w, winW), gh = Math.max(h, winH);
@@ -225,18 +228,26 @@ island.addEventListener('mouseleave', () => {
 });
 // Segurar e arrastar move a ilha para os lados; clique simples abre; duplo clique volta ao centro.
 let press = null, dragging = false;
+/** Partes vazias do topo e do menu: por onde o painel aberto é arrastado. */
+const onBar = (e) => !!e.target.closest('#grab, header, #nav, #callBar') && !e.target.closest('button, input, form, a, [data-wt]');
 island.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || state === 'expanded' || e.target.closest('button, input, form, a')) return;
+  if (e.button !== 0 || e.target.closest('button, input, form, a')) return;
+  if (state === 'expanded') { if (onBar(e)) press = { x: e.screenX, y: e.screenY, id: e.pointerId, panel: true }; return; }
   clearTimeout(hoverT);
   press = { x: e.screenX, y: e.screenY, id: e.pointerId };
   island.setPointerCapture(e.pointerId);
 });
-island.addEventListener('pointermove', (e) => {
+island.addEventListener('pointermove', async (e) => {
   if (!press || dragging || Math.max(Math.abs(e.screenX - press.x), state === 'mini' ? Math.abs(e.screenY - press.y) : 0) < 6) return;
   dragging = true;
+  if (press.panel) {
+    island.setPointerCapture(press.id); pinned = true;
+    if (maxed) { maxed = false; localStorage.setItem('maxed', '0'); renderWinBtns(); winW = winH = 0; await setState('expanded'); if (!dragging) return; } // maximizado não tem para onde ir
+  }
   island.classList.add('moving');
   jarvis.drag('start');
 });
+island.addEventListener('pointercancel', () => { if (dragging) jarvis.drag('end'); press = null; dragging = false; island.classList.remove('moving'); });
 island.addEventListener('pointerup', (e) => {
   if (!press) return;
   const wasDrag = dragging;
@@ -245,9 +256,13 @@ island.addEventListener('pointerup', (e) => {
   if (wasDrag) { jarvis.drag('end'); return; }
   islandClick(e);
 });
-island.addEventListener('dblclick', (e) => { if (state !== 'expanded' && state !== 'mini' && !e.target.closest('button, input')) jarvis.drag('center'); });
+island.addEventListener('dblclick', (e) => { if (state === 'expanded' && onBar(e)) return $('#maxBtn').click(); if (state !== 'expanded' && state !== 'mini' && !e.target.closest('button, input')) jarvis.drag('center'); });
 island.addEventListener('mousedown', (e) => {
   if (state === 'expanded' || e.target.closest('button, input, form')) pinned = true;
+});
+$('#activity').addEventListener('click', (e) => { // cartão dentro do painel aberto
+  if (state !== 'expanded' || e.target.closest('button, input, form') || !activity?.onClick) return;
+  const fn = activity.onClick; endActivity(); fn();
 });
 function islandClick(e) {
   if (state === 'expanded') return;
@@ -266,14 +281,15 @@ jarvis.onToggle((mode) => {
   if (state === 'expanded' && mode === 'toggle') return collapse(true);
   pinned = true; expand(); setTimeout(() => $('#cmd').focus(), 80);
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { collapse(); if (state === 'activity') endActivity(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (state === 'expanded' && activity && !activity.force) return endActivity(); collapse(); if (state === 'activity') endActivity(); } });
 
 function showActivity(a, ms = 4500) {
   if (a.force) {
     if (hiddenAll) jarvis.show(); // ligação chegando: aparece mesmo minimizado
     activity = a; renderActivity(); clearTimeout(activityT);
     if (ms) activityT = setTimeout(() => endActivity(), ms);
-    return setState('activity');
+    jarvis.attention(true);
+    return state === 'expanded' ? undefined : setState('activity'); // painel aberto: vira um cartão no canto, sem fechar nada
   }
   if (mini && state !== 'expanded') {
     // na bolinha não abre balão: só marca e dá um pulinho
@@ -291,7 +307,7 @@ let queuedActivity = null;
 function endActivity() {
   if (hiddenAll && activity?.force && !inCall()) jarvis.hide();
   if (queuedActivity) { const q = queuedActivity; queuedActivity = null; activity = null; return showActivity(q, q.reply ? 9000 : 5000); }
-  activity = null;
+  activity = null; $('#activity').classList.remove('has');
   clearTimeout(activityT);
   if (state === 'activity') setState(baseState());
 }
@@ -303,12 +319,14 @@ function iconBox(n, cls = 'a-icon') {
 }
 function renderActivity() {
   const a = activity; if (!a) return;
-  $('#activity').innerHTML = `
+  $('#activity').classList.add('has');
+  $('#activity').innerHTML = `${a.force ? '' : `<button type="button" class="hbtn a-close" title="Fechar (Esc)">${icon('close')}</button>`}
     <div class="a-row">${a.img ? `<div class="a-icon" style="background:center/cover url('${a.img}')"></div>` : iconBox(a)}
       <div class="a-text">${a.app ? `<div class="a-app">${esc(a.app)}</div>` : ''}<div class="a-title">${esc(a.title)}</div>${a.body ? `<div class="a-body">${esc(a.body)}</div>` : ''}</div>
       ${a.wave ? '<div class="wave" id="wave">' + '<i></i>'.repeat(9) + '</div>' : ''}</div>
     ${a.actions ? `<div class="a-actions">${a.actions.map((x, i) => `<button type="button" class="${x.cls}" data-act="${i}">${x.icon ? icon(x.icon) : ''}${esc(x.label)}</button>`).join('')}</div>` : ''}
     ${a.reply ? `<form class="a-reply"><input placeholder="Responder ${esc(a.chat || '')}" autocomplete="off"><button type="submit" title="Enviar">${icon('send')}</button></form>` : ''}`;
+  $('#activity .a-close')?.addEventListener('click', (e) => { e.stopPropagation(); endActivity(); });
   $$('#activity [data-act]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); a.actions[+b.dataset.act].fn(); }));
   // altura sob medida: nada de texto cortado em cima ou embaixo
   const el = $('#activity'), W = a.reply ? 450 : 440;
@@ -682,12 +700,13 @@ jarvis.onNotify((n) => onNotify(n));
 function onNotify(n) {
   n.app = n.app || SRC_NAME[n.source] || '';
   n.time = n.time || Date.now();
+  if (acctFor(n)) lastNotifAt[acctFor(n)] = Date.now();
   notifs.unshift(n);
   notifs = notifs.slice(0, 100);
   renderNotifs();
   if (CATALOG[n.source] && !(currentTab === CATALOG[n.source].group && state === 'expanded')) { const d = $(`#nav [data-tab="${CATALOG[n.source].group}"] .dotb`); if (d) d.hidden = false; }
   if (cfg?.ntfy.dnd) return;
-  if (state === 'expanded') { if (currentTab !== 'notif') $('#nav [data-tab="notif"] .dotb').hidden = false; return; }
+  if (state === 'expanded') { jarvis.attention(false); if (currentTab === 'notif') return; $('#nav [data-tab="notif"] .dotb').hidden = false; }
   const onClick = n.file ? () => jarvis.openPath(n.file)
     : acctFor(n) ? () => openChatApp(acctFor(n), n.chat) : () => expand('notif');
   // não atropela uma resposta que está sendo digitada: mostra depois
@@ -695,6 +714,29 @@ function onNotify(n) {
   showActivity({ ...n, reply: !!n.replyable, onClick }, n.replyable ? 9000 : 5000);
 }
 window.__notify = onNotify;
+/** Com o WhatsApp aberto na frente, o site não cria notificação: lê da lista a conversa não lida que acabou de chegar. */
+const lastNotifAt = {};
+const WA_FRESH = `() => {
+  const now = new Date(), hm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const times = [hm(now), hm(new Date(now - 60000))];
+  for (const r of document.querySelectorAll('#pane-side [role="row"], #pane-side [role="listitem"]')) {
+    if (r.querySelector('[data-icon*="mute"], [aria-label*="ilenciad"], [aria-label*="uted"]')) continue;
+    if (!r.querySelector('[aria-label*="não lida"], [aria-label*="unread"]')) continue;
+    const lines = r.innerText.split('\\n').map((x) => x.trim()).filter(Boolean), at = lines.findIndex((x) => times.includes(x.padStart(5, '0')));
+    const name = r.querySelector('span[title]')?.getAttribute('title') || lines[0];
+    if (at >= 0 && name) return { name, text: lines.slice(at + 1).filter((x) => !/^\\d+$/.test(x)).join(' ').slice(0, 200) };
+  }
+  return null;
+}`;
+function onUnreadUp(a) {
+  if (a.svc !== 'whatsapp' || state !== 'expanded') return;
+  const t = Date.now();
+  setTimeout(async () => {
+    if ((lastNotifAt[a.id] || 0) > t - 1500) return; // o próprio site já avisou
+    const r = await runIn(a.id, WA_FRESH);
+    if (r?.name) onNotify({ source: a.svc, acct: a.id, app: a.name, title: r.name, body: r.text || 'Nova mensagem', replyable: true, chat: r.name });
+  }, 1500);
+}
 const notifItem = (n, i) => `<div class="item" data-n="${i}">${iconBox(n, 'src')}
   <div class="txt"><div class="t0">${esc(n.app || '')}</div><div class="t1">${esc(n.title)}</div><div class="t2">${esc(n.body)}</div>
   ${n.replyable ? `<form class="reply-line" data-reply="${i}"><input placeholder="Responder" autocomplete="off"><button class="btn small" type="submit">Enviar</button></form>` : ''}</div>
@@ -882,10 +924,17 @@ const TEAMS_PROBE = `(() => {
   }
   const mic = q(['#microphone-button', '[data-tid="toggle-mute"]']) || byLabel(/(microfone|microphone|mudo|mute)/i);
   const cam = q(['#video-button', '[data-tid="toggle-video"]']) || byLabel(/(c[aâ]mera|camera)/i);
+  // o botão diz o que ele FAZ: "Desativar mudo" = está mudo; "Ativar mudo" = está falando
+  const micMuted = (label, st) => {
+    const l = (label || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    if (/\\bunmute|\\bdesmutar|\\b(desativar|desligar|tirar|sair) (o |do )?mudo|\\b(ativar|reativar|ligar) (o |seu )?(microfone|mic|som|audio)\\b|turn on/.test(l)) return true;
+    if (/\\bmute\\b|\\bmutar|\\bsilenciar|\\b(ativar|ligar) (o )?mudo|\\b(desativar|desligar) (o |seu )?(microfone|mic|som|audio)\\b|turn off/.test(l)) return false;
+    return /mic-off|muted/.test(st || '') ? true : /^mic/.test(st || '') ? false : null;
+  };
   const lab = (e) => ((e && e.getAttribute('aria-label')) || '') + ' ' + ((e && e.getAttribute('data-state')) || '');
   const isOff = (l) => /(ativar|turn on|unmute|ligar|mic-off|video-off)/i.test(l) && !/(desativar|turn off|desligar)/i.test(l);
-  return { inCall: true, muted: mic ? isOff(lab(mic)) : null, video: cam ? !isOff(lab(cam)) : null,
-    title: document.title.replace(/\\s*\\|\\s*Microsoft Teams.*$/i, '').replace(/^\\(\\d+\\)\\s*/, '') };
+  return { inCall: true, muted: mic ? micMuted(mic.getAttribute('aria-label') || mic.title || mic.textContent, mic.getAttribute('data-state')) : null, video: cam ? !isOff(lab(cam)) : null,
+    title: document.title.replace(/\\s*\\|\\s*Microsoft Teams.*$/i, '').replace(/^\\(\\d+\\)\\s*/, '').replace(/^(Chat|Bate-papo|Reunião|Meeting|Chamada|Call)\\s*\\|\\s*/i, '') };
 })()`;
 const TEAMS_ACT = `(a) => {
   const q = (l) => { for (const s of l) { const e = document.querySelector(s); if (e) return e; } return null; };
@@ -1280,6 +1329,7 @@ function quickParse(raw) {
   if (/^(abr[ea]|abrir|mostra|ver) (o |a |os |meus? |minha )*(e-?mails?|agenda|calendario|compromissos)$/.test(t)) return { action: 'tab', arg: 'mail' };
   if (/^(compromissos|agenda)( de| do dia)?( hoje)?$|^o que (eu )?tenho hoje/.test(t)) return { action: 'agenda' };
   if (/^(abr[ea] |abrir )?(a )?(bolsa|ibovespa|cotac(ao|oes)( do dolar| do euro)?|dolar( hoje)?|mercado)$|^quanto (esta|ta) (o dolar|a bolsa|o ibovespa|o bitcoin)/.test(t)) return { action: 'market' };
+  if ((m = t.match(/^(?:conecta|conectar|acessa|acessar|acesso remoto)(?: (?:a|ao|no|em|id))?(?: ([\d][\d .:]{5,}\d))?(?: (?:no|pelo|com o|com|via))?(?: (anydesk|teamviewer|rustdesk|rdp|ultraviewer|supremo|hoptodesk))?$/)) && (m[1] || m[2] || /remoto/.test(t))) return { action: 'remote', arg: (m[1] || '') + '|' + (m[2] || '') };
   if ((m = t.match(/^(conecta|conectar|liga|ligar)( o| a| no| na)? (fone|airpods?|caixa|bluetooth)?\s*(.*)$/)) && (m[4] || m[3])) {
     if (/^bluetooth$/.test(m[3] || '') && !m[4]) return { action: 'bt_radio', arg: 'on' };
     return { action: 'bt_connect', arg: (m[4] || m[3]).trim() };
@@ -1343,6 +1393,7 @@ async function runCommand(text, { spoken = false, forceBot = false, remote = fal
       for (const s of l) await vpnDo('disconnect', s.id);
       say(l.length ? 'VPN desligada.' : 'Nenhuma VPN ligada.'); break;
     }
+    case 'remote': { const [id, ap] = String(act.arg || '').split('|'); if (remote) { say('Abra o Conectar no PC.'); break; } pinned = true; expand(); openConn(id, ap); break; } // só preenche: quem conecta é você
     case 'open_url': webOpen(act.arg); say('Abrindo.'); break;
     case 'open_app': {
       if (openSite(act.arg, true)) { say(`Abrindo ${act.arg}.`); break; } // web primeiro

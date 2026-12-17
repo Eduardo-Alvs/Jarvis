@@ -59,6 +59,7 @@
 
   <!-- painel -->
   <div class="view v-expanded">
+    <div id="grab" title="Arraste para os lados · clique duplo: maximizar"></div>
     <nav id="nav"></nav>
     <main id="main">
       <header>
@@ -70,6 +71,7 @@
         </form>
         <div class="status" id="status"></div>
         <div class="win-btns">
+          <button type="button" class="hbtn" id="connBtn" title="Conectar a um computador (AnyDesk, TeamViewer, RustDesk…)" aria-label="Conectar a um computador" aria-expanded="false"></button>
           <button type="button" class="hbtn" id="mixBtn" title="Volume dos sites e programas" aria-expanded="false"></button>
           <button type="button" class="hbtn" id="pinBtn"></button>
           <button type="button" class="hbtn" id="maxBtn"></button>
@@ -78,6 +80,8 @@
         </div>
       </header>
       <div id="mixBox" hidden></div>
+      <div id="tabMenu" hidden></div>
+      <div id="connBox" hidden></div>
       <div class="callbar" id="callBar" hidden>
         <button type="button" class="call-app" id="cbApp" title="Abrir a chamada"><img id="cbLogo" alt=""></button>
         <span class="call-live"></span>
@@ -142,6 +146,7 @@
           <button type="button" class="hbtn" id="webReload" title="Recarregar (F5)"></button>
           <button type="button" class="mode-btn" id="modeBtn" title="Escolher o navegador desta aba" aria-expanded="false"></button>
           <form id="webAddrForm"><input id="webAddr" autocomplete="off" spellcheck="false" placeholder="Digite um endereço ou pesquise no Google" aria-label="Endereço"></form>
+          <button type="button" class="hbtn" id="webPin"></button>
           <button type="button" class="hbtn" id="webExt"></button>
           <button type="button" class="hbtn" id="webSideBtn" title="Resumo da pesquisa"></button>
         </div>
